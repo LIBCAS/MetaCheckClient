@@ -1,4 +1,5 @@
 import { BatchState, ElementInfoType } from '../services/metacheck-api.service';
+import { resolveNdkModel } from '../pages/batch/ndk-profile';
 
 type ServerValue = string | number | null | undefined;
 
@@ -10,7 +11,9 @@ export function elementFieldKey(field: ElementInfoType | 'uuid' | null | undefin
   return serverValueKey('metadata.field', field);
 }
 
-export function objectModelKey(model: string | null | undefined): string {
+export function objectModelKey(model: string | null | undefined, hierarchy?: string | null): string {
+  const profile = model ? resolveNdkModel(model, hierarchy) : null;
+  if (profile) return `proarc.model.model:${profile}`;
   return serverValueKey('object.model', model);
 }
 

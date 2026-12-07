@@ -1,7 +1,7 @@
 <section class="ndk-editor" [attr.aria-label]="'batchDetail.ndk.title' | translate">
   <div class="ndk-profile">
-    <strong>{{ (model() === 'page' ? 'batchDetail.ndk.page' : 'batchDetail.ndk.volume') | translate }}</strong>
-    @if (model() !== 'page') {
+    @if (profile()) { <strong>{{ profileLabel() | translate }}</strong> }
+    @if (profile() && profile() !== 'page') {
       <mat-button-toggle-group class="form-view-toggle" [value]="simpleForm() ? 'simple' : 'full'"
         (change)="simpleForm.set($event.value === 'simple')" [attr.aria-label]="'batchDetail.ndk.viewMode' | translate">
         <mat-button-toggle value="simple">{{ 'batchDetail.ndk.simpleForm' | translate }}</mat-button-toggle>
@@ -16,11 +16,13 @@
       </mat-form-field>
     }
   </div>
-  @if (error()) {
+  @if (!profile()) {
+    <p role="status">{{ 'batchDetail.ndk.unsupportedModel' | translate: { model: model(), hierarchy: hierarchy() ?? '—' } }}</p>
+  } @else if (error()) {
     <p role="alert">{{ error() }}</p>
   } @else {
     @for (definition of definitions(); track definition.id) {
-      <app-ndk-field [definition]="definition" [document]="session()" [simplified]="model() !== 'page' && simpleForm()" [editable]="editable()" [evidence]="evidence()" (sourceSelected)="sourceSelected.emit($event)" (operation)="apply($event)" />
+      <app-ndk-field [definition]="definition" [document]="session()" [simplified]="profile() !== 'page' && simpleForm()" [editable]="editable()" [evidence]="evidence()" (sourceSelected)="sourceSelected.emit($event)" (operation)="apply($event)" />
     }
   }
 </section>

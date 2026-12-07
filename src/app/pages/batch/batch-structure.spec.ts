@@ -25,12 +25,12 @@ describe('structureRows', () => {
 
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { BatchStructureView } from './batch-structure';
 import { BatchStructure, MetacheckApiService, ObjectInfo } from '../../services/metacheck-api.service';
 
 describe('BatchStructureView', () => {
-  function setup() {
+  function setup(metadata: Readonly<Record<string, string | null>> = {}) {
     const responses: Subject<BatchStructure>[] = [];
     const updates: BatchStructure[] = [];
     const savedResponses: Subject<BatchStructure>[] = [];
@@ -39,6 +39,7 @@ describe('BatchStructureView', () => {
       providers: [
         provideTranslateService({ lang: 'en', fallbackLang: 'en' }),
         { provide: MetacheckApiService, useValue: {
+          getObjectMetadata: (_batchId: number, pid: string) => of({ uuid: pid, mods: metadata[pid] ?? null }),
           updateBatchStructure: (_batchId: number, structure: BatchStructure) => {
             updates.push(structure);
             const response = new Subject<BatchStructure>();
@@ -86,6 +87,46 @@ describe('BatchStructureView', () => {
     expect(selected).toEqual([{ uuid: 'uuid:page', model: 'page' }]);
   });
 
+  it('uses the form model labels with inherited periodical hierarchy', () => {
+    const { fixture, element, responses } = setup();
+    responses[0].next({ elements: [
+      { id: 'root', type: 'title', hierarchy: 'periodical', parent_id: null },
+      { id: 'volume', type: 'volume', parent_id: 'root' },
+      { id: 'issue', type: 'issue', parent_id: 'volume' },
+      { id: 'page', type: 'page', parent_id: 'issue' },
+    ] });
+    fixture.detectChanges();
+    expect([...element.querySelectorAll('.model')].map(node => node.textContent?.trim())).toEqual([
+      'proarc.model.model:ndkperiodical',
+      'proarc.model.model:ndkperiodicalvolume',
+      'proarc.model.model:ndkperiodicalissue',
+      'proarc.model.model:page',
+    ]);
+  });
+
+  it('renders model-specific labels inline and UUIDs only for missing labels', async () => {
+    const { fixture, element, responses } = setup({
+      'uuid:root': '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo><title>Newspaper</title></titleInfo></mods>',
+      volume: '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo><title>Newspaper</title><partNumber>12</partNumber></titleInfo><originInfo><dateIssued>1930</dateIssued></originInfo></mods>',
+    });
+    fixture.componentRef.setInput('objects', [
+      { uuid: 'uuid:root', model: 'title' }, { uuid: 'volume', model: 'volume' },
+      { uuid: 'uuid:page', model: 'page', elementsInfoResponse: [{ field: 'pageNumber', value: '5' }, { field: 'pageType', value: 'normalPage' }] },
+    ]);
+    responses[0].next({ elements: [
+      { id: 'root', type: 'title', hierarchy: 'periodical', parent_id: null },
+      { id: 'volume', type: 'volume', parent_id: 'root' },
+      { id: 'page', type: 'page', parent_id: 'volume', pageIndex: 6 },
+      { id: 'uuid:empty', type: 'article', parent_id: 'volume' },
+    ] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect([...element.querySelectorAll('.node-title')].map(node => node.textContent)).toEqual(['Newspaper', '1930, 12', '5']);
+    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent)).toEqual(['uuid:empty']);
+    expect(element.querySelector('[data-node-id="page"] .object')?.textContent).not.toContain('6');
+  });
+
   it('saves sibling reordering with the revision and refreshes the tree after success', async () => {
     const { fixture, element, responses, updates, savedResponses } = setup();
     fixture.componentRef.setInput('editable', true);
@@ -106,8 +147,8 @@ describe('BatchStructureView', () => {
     fixture.detectChanges();
     expect(updates).toHaveLength(0);
     expect(fixture.componentInstance.dirty()).toBe(true);
-    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent?.trim())).toEqual(['root','page2','page']);
-    element.querySelector<HTMLButtonElement>('.save-structure')!.click();
+    expect([...element.querySelectorAll('[data-node-id]')].map(node => node.getAttribute('data-node-id'))).toEqual(['root','page2','page']);
+    fixture.componentInstance.save();
     fixture.detectChanges();
     expect(updates).toHaveLength(1);
     expect(updates[0].revision).toBe('r1');
@@ -119,7 +160,7 @@ describe('BatchStructureView', () => {
     savedResponses[0].complete();
     fixture.detectChanges();
     expect(saved).toBe(1);
-    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent?.trim())).toEqual(['root','page2','page']);
+    expect([...element.querySelectorAll('[data-node-id]')].map(node => node.getAttribute('data-node-id'))).toEqual(['root','page2','page']);
   });
 
   it('retains the local draft after a failed save and discards it only after successful refresh', async () => {
@@ -143,7 +184,7 @@ describe('BatchStructureView', () => {
     savedResponses[0].error(new Error('Save failed'));
     fixture.detectChanges();
     expect(fixture.componentInstance.dirty()).toBe(true);
-    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent?.trim())).toEqual(['root','page2','page']);
+    expect([...element.querySelectorAll('[data-node-id]')].map(node => node.getAttribute('data-node-id'))).toEqual(['root','page2','page']);
     fixture.componentInstance.refresh();
     fixture.detectChanges();
     responses[1].error(new Error('Refresh failed'));
@@ -154,7 +195,7 @@ describe('BatchStructureView', () => {
     responses[2].next(data);
     fixture.detectChanges();
     expect(fixture.componentInstance.dirty()).toBe(false);
-    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent?.trim())).toEqual(['root','page','page2']);
+    expect([...element.querySelectorAll('[data-node-id]')].map(node => node.getAttribute('data-node-id'))).toEqual(['root','page','page2']);
   });
 
   it('handles native dragging into a parent locally and sends it only after Save', () => {

@@ -7,7 +7,8 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NdkField } from './ndk-field';
 import { SourceEvidence } from '../../services/metacheck-api.service';
-import { NDK_DEFINITIONS } from './ndk-definitions.generated';
+import { NDK_DEFINITIONS, NDK_MODEL_DEFINITIONS } from './ndk-definitions.generated';
+import { resolveNdkModel } from './ndk-profile';
 import { NdkDocument, NdkOperation } from './ndk-document';
 
 export interface NdkEdit { mods: string; dirty: boolean; valid: boolean; }
@@ -22,6 +23,8 @@ export interface NdkEdit { mods: string; dirty: boolean; valid: boolean; }
 export class NdkEditor {
   readonly mods = input<string | null>(null);
   readonly model = input.required<string>();
+  readonly objectId = input<string | null>(null);
+  readonly hierarchy = input<string | null>(null);
   readonly editable = input(false);
   readonly revision = input(0);
   readonly changed = output<NdkEdit>();
@@ -32,8 +35,14 @@ export class NdkEditor {
   protected readonly standardControl = new FormControl<'rda' | 'aacr'>('rda', { nonNullable: true });
   protected readonly session = signal(new NdkDocument(null));
   protected readonly error = signal<string | null>(null);
-  protected readonly definitions = computed(() => NDK_DEFINITIONS[this.model() === 'page' ? 'page' : this.standard()]);
+  protected readonly profile = computed(() => resolveNdkModel(this.model(), this.hierarchy()));
+  protected readonly definitions = computed(() => {
+    const profile = this.profile();
+    return profile === 'page' ? NDK_DEFINITIONS.page : profile ? NDK_MODEL_DEFINITIONS[profile][this.standard()] : [];
+  });
+  protected readonly profileLabel = computed(() => `proarc.model.model:${this.profile()}`);
   private initialized = false;
+  private initializedObject: string | null = null;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -42,15 +51,17 @@ export class NdkEditor {
       const xml = this.mods();
       this.revision();
       this.model();
+      this.hierarchy();
+      const objectId = this.objectId();
       try {
         const session = new NdkDocument(xml);
-        if (!this.initialized) {
+        if (!this.initialized || this.initializedObject !== objectId) {
           const value = session.document.getElementsByTagNameNS('http://www.loc.gov/mods/v3', 'descriptionStandard')[0]?.textContent?.trim().toLowerCase();
-          if (value === 'aacr') {
-            this.standard.set('aacr');
-            this.standardControl.setValue('aacr', { emitEvent: false });
-          }
+          const standard = value === 'aacr' || value === 'aacr2' ? 'aacr' : 'rda';
+          this.standard.set(standard);
+          this.standardControl.setValue(standard, { emitEvent: false });
           this.initialized = true;
+          this.initializedObject = objectId;
         }
         this.session.set(session);
         this.error.set(null);
@@ -61,7 +72,7 @@ export class NdkEditor {
     effect(() => {
       const session = this.session();
       const definitions = this.definitions();
-      this.changed.emit({ mods: session.serialize(), dirty: session.dirty, valid: !this.error() && session.valid(definitions, 'root', 'changes') });
+      this.changed.emit({ mods: session.serialize(), dirty: session.dirty, valid: this.profile() !== null && !this.error() && session.valid(definitions, 'root', 'changes') });
     });
     this.standardControl.valueChanges.pipe(takeUntilDestroyed()).subscribe(standard => this.standard.set(standard));
   }

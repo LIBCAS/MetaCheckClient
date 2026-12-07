@@ -10,6 +10,7 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -22,13 +23,14 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SplitAreaComponent, SplitComponent } from 'angular-split';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin } from 'rxjs';
 
 import { AppStateService } from '../../services/app-state.service';
 import {
   Batch as BatchInfo,
   MetadataResponse,
   SourceEvidence,
+  StructureElement,
   MetacheckApiService,
   ObjectElementInfo,
   ObjectInfo,
@@ -50,8 +52,10 @@ import { SourceImage } from './source-image';
 import { ProtectedImage } from '../../components/protected-image.directive';
 import { BatchStructureView } from './batch-structure';
 import { BulkPageEdit } from './bulk-page-edit';
+import { BulkObjectEdit } from './bulk-object-edit';
 import { NdkEdit, NdkEditor } from './ndk-editor';
 import { NDK_DEFINITIONS } from './ndk-definitions.generated';
+import { ndkObjectContext, resolveNdkModel } from './ndk-profile';
 
 type ObjectViewType = 'list' | 'images' | 'structure';
 
@@ -73,6 +77,7 @@ type ObjectViewType = 'list' | 'images' | 'structure';
     MatTooltipModule,
     ConfidenceHelp,
     BulkPageEdit,
+    BulkObjectEdit,
     BatchStructureView,
     SourceImage,
     ProtectedImage,
@@ -96,8 +101,9 @@ export class Batch implements OnInit, OnDestroy {
     minimumFractionDigits: 0,
   });
 
-  @ViewChild(BatchStructureView) private structureEditor?: BatchStructureView;
+  protected readonly structureEditor = viewChild(BatchStructureView);
   @ViewChild(BulkPageEdit) private bulkEditor?: BulkPageEdit;
+  @ViewChild(BulkObjectEdit) private bulkObjectEditor?: BulkObjectEdit;
 
   protected readonly structureDirty = signal(false);
   protected readonly structureSaving = signal(false);
@@ -133,17 +139,33 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly objects = signal<readonly ObjectInfo[]>([]);
   protected readonly selectedObject = signal<ObjectInfo | null>(null);
   protected readonly selectedObjectIds = signal<ReadonlySet<string>>(new Set());
+  private readonly treeSelection = signal<readonly ObjectInfo[] | null>(null);
+  protected readonly selectedObjects = computed(() => this.treeSelection()
+    ?? this.objects().filter(object => this.selectedObjectIds().has(object.uuid)));
   protected readonly selectedPages = computed(() =>
-    this.objects().filter(
-      (object) => this.selectedObjectIds().has(object.uuid) && this.isPageObject(object),
-    ),
+    this.selectedObjects().filter(object => this.isPageObject(object)),
   );
-  protected readonly isBulkPageSelection = computed(() => this.selectedPages().length > 1);
+  protected readonly isBulkPageSelection = computed(() => this.selectedObjects().length > 1
+    && this.selectedPages().length === this.selectedObjects().length);
+  protected readonly isBulkObjectSelection = computed(() => {
+    const objects = this.selectedObjects();
+    if (objects.length < 2 || new Set(objects.map(object => object.model)).size !== 1) return false;
+    const models = objects.map(object => {
+      const context = ndkObjectContext(object.uuid, object.model, this.structureElements());
+      return resolveNdkModel(context.model, context.hierarchy);
+    });
+    return models[0] !== null && models[0] !== 'page' && models.every(model => model === models[0]);
+  });
   protected readonly imageObject = signal<ObjectInfo | null>(null);
   protected readonly imageUrl = signal<string | null>(null);
   protected readonly imagePinned = signal(false);
   protected readonly sourceEvidence = signal<SourceEvidence | null>(null);
   protected readonly metadata = signal<MetadataResponse | null>(null);
+  private readonly structureElements = signal<readonly StructureElement[]>([]);
+  protected readonly metadataContext = computed(() => {
+    const metadata = this.metadata();
+    return metadata ? ndkObjectContext(metadata.uuid, metadata.model, this.structureElements()) : null;
+  });
   protected readonly metadataRows = signal<readonly ModsMetadataRow[]>([]);
   protected readonly metadataDraft = signal<string | null>(null);
   protected readonly metadataFormValid = signal(true);
@@ -165,7 +187,10 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly batchStateKey = batchStateKey;
 
   protected readonly metadataValueKey = metadataValueKey;
-  protected readonly objectModelKey = objectModelKey;
+  protected objectModelKey(model: string | null | undefined, uuid?: string): string {
+    const context = uuid && model ? ndkObjectContext(uuid, model, this.structureElements()) : null;
+    return objectModelKey(model, context?.hierarchy);
+  }
   protected readonly currentBatch = computed(() => {
     const currentBatch = this.appState.currentBatch();
     const batchId = this.batchId();
@@ -206,6 +231,7 @@ export class Batch implements OnInit, OnDestroy {
 
   setViewType(type: ObjectViewType): void {
     if (this.pendingChanges() || this.anySaving()) return;
+    if (type !== 'structure') this.treeSelection.set(null);
     this.viewType = type;
   }
 
@@ -218,18 +244,18 @@ export class Batch implements OnInit, OnDestroy {
   protected canSavePending(): boolean {
     if (this.anySaving()) return false;
     if (this.structureDirty()) return this.metadataEditable() && !this.objectsPanelLocked();
-    if (this.bulkDirty()) return this.bulkEditor?.canSave() ?? false;
+    if (this.bulkDirty()) return (this.bulkObjectEditor ?? this.bulkEditor)?.canSave() ?? false;
     return this.metadataDirty() && this.metadataEditable() && this.metadataFormValid() && !this.loadingMetadata();
   }
   protected savePending(): void {
     if (!this.canSavePending()) return;
-    if (this.structureDirty()) this.structureEditor?.save();
-    else if (this.bulkDirty()) this.bulkEditor?.save();
+    if (this.structureDirty()) this.structureEditor()?.save();
+    else if (this.bulkDirty()) (this.bulkObjectEditor ?? this.bulkEditor)?.save();
     else this.saveMetadata();
   }
   protected refreshMetadata(): void {
     if (this.anySaving() || this.structurePending() || this.loadingMetadata()) return;
-    if (this.isBulkPageSelection()) { this.bulkEditor?.reload(); return; }
+    if (this.isBulkPageSelection() || this.isBulkObjectSelection()) { (this.bulkObjectEditor ?? this.bulkEditor)?.reload(); return; }
     const batchId = this.batchId();
     const object = this.selectedObject();
     if (batchId !== null && object) {
@@ -281,7 +307,7 @@ export class Batch implements OnInit, OnDestroy {
 
   protected refreshObjects(): void {
     if (this.anySaving()) return;
-    if (this.structureDirty()) { this.structureEditor?.refresh(); return; }
+    if (this.structureDirty()) { this.structureEditor()?.refresh(); return; }
     if (this.formDirty()) { this.refreshMetadata(); return; }
     this.structureRevision.update(value => value + 1);
     const batchId = this.batchId();
@@ -294,6 +320,7 @@ export class Batch implements OnInit, OnDestroy {
 
   protected selectObject(object: ObjectInfo, event?: Event): void {
     if (this.objectsPanelLocked() || this.structurePending()) return;
+    this.treeSelection.set(null);
     const batchId = this.batchId();
 
     if (batchId === null) {
@@ -352,6 +379,16 @@ export class Batch implements OnInit, OnDestroy {
     }
 
     this.loadObjectMetadata(batchId, object.uuid);
+  }
+
+  protected selectTreeObjects(objects: readonly ObjectInfo[]): void {
+    if (this.objectsPanelLocked() || this.structurePending()) return;
+    this.treeSelection.set(objects);
+    this.selectedObjectIds.set(new Set(objects.map(object => object.uuid)));
+    const object = objects.at(-1);
+    const batchId = this.batchId();
+    if (object && batchId !== null) this.activateObject(batchId, object);
+    else this.clearActiveObject();
   }
 
   protected showSource(source: SourceEvidence): void {
@@ -540,12 +577,18 @@ export class Batch implements OnInit, OnDestroy {
     this.loadingObjects.set(true);
     this.error.set(null);
 
-    this.api
-      .listObjects(batchId)
+    forkJoin({ objects: this.api.listObjects(batchId), structure: this.api.getBatchStructure(batchId) })
       .pipe(finalize(() => this.loadingObjects.set(false)))
       .subscribe({
-        next: (objects) => {
+        next: ({ objects, structure }) => {
+          this.structureElements.set(structure.elements);
           this.objects.set(objects);
+          const selection = this.treeSelection();
+          if (selection !== null) {
+            const refreshed = selection.flatMap(selected => objects.filter(object => object.uuid.replace(/^uuid:/, '') === selected.uuid.replace(/^uuid:/, '')));
+            this.treeSelection.set(refreshed.length ? refreshed : null);
+            this.selectedObjectIds.set(new Set(refreshed.map(object => object.uuid)));
+          }
           this.selectInitialObject(objects);
         },
         error: (error: unknown) => {
@@ -692,6 +735,7 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   private clearSelectedObject(): void {
+    this.treeSelection.set(null);
     this.selectedObjectIds.set(new Set());
     this.selectionAnchorIndex = -1;
     this.clearActiveObject();

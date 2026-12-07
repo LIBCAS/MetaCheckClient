@@ -20,7 +20,7 @@
         <mat-label>{{ 'batchStructure.edit.parent' | translate }}</mat-label>
         <mat-select formControlName="parentId" required>
           @for (parent of data.parents; track parent.node.id) {
-            <mat-option [value]="parent.node.id">{{ modelKey(parent.node.type) | translate }} — {{ parent.title || parent.node.id }}</mat-option>
+            <mat-option [value]="parent.node.id">{{ modelKey(parent.node.type, parent.node) | translate }} — {{ parent.title || parent.node.id }}</mat-option>
           }
         </mat-select>
       </mat-form-field>

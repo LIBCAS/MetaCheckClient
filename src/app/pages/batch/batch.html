@@ -1,19 +1,15 @@
 <div class="app-fxLayout app-column app-fill">
-  <section class="app-breadcrumbsbar app-container-fluid">
-    <div class="app-fxLayout app-row app-center-v app-gap-2">
-      <a routerLink="/">{{ 'navbar.home' | translate }}</a>
-      <span class="app-separator">/</span>
-      <a routerLink="/batches">{{ 'navbar.batches' | translate }}</a>
-      <span class="app-separator">/</span>
-      <strong>{{ 'batchDetail.title' | translate: { id: batchId() ?? '-' } }}</strong>
-    </div>
-  </section>
-
-  <section class="app-formbar app-container-fluid">
-    <div class="app-fxLayout app-row app-baseline-v">
-      <div class="app-fxFlex">
+  <section class="app-breadcrumbsbar app-container-fluid batch-header">
+    <div class="app-fxLayout app-row app-center-v app-gap-2 batch-header-row">
+      <nav class="app-fxLayout app-row app-center-v app-gap-2 batch-breadcrumbs" [attr.aria-label]="'navbar.batches' | translate">
+        <a routerLink="/">{{ 'navbar.home' | translate }}</a>
+        <span class="app-separator">/</span>
+        <a routerLink="/batches">{{ 'navbar.batches' | translate }}</a>
+        <span class="app-separator">/</span>
+        <strong aria-current="page">{{ 'batchDetail.title' | translate: { id: batchId() ?? '-' } }}</strong>
+      </nav>
+      <div class="app-fxFlex batch-header-info">
         <mat-chip-set>
-          <mat-chip>{{ 'batches.field.batchId' | translate }}: <strong>{{ currentBatch()?.batchId ?? batchId() ?? '-' }}</strong></mat-chip>
           <mat-chip [class]="'app-' + currentBatch()?.state">{{ batchStateKey(currentBatch()?.state) | translate }}</mat-chip>
           @if (currentBatch()?.processingStep; as step) {
             @if (currentBatch()?.state === 'FAILED' || currentBatch()?.state === 'STOPPED' || currentBatch()?.state === 'GENERATING') {
@@ -23,7 +19,7 @@
           <mat-chip>{{ 'batches.field.path' | translate }}: <strong>{{ currentBatchPathName() }}</strong></mat-chip>
         </mat-chip-set>
       </div>
-      <div>
+      <div class="app-fxLayout app-row app-center-v app-gap-2 batch-header-actions">
         @if (currentBatch()?.state === 'FAILED' || currentBatch()?.state === 'STOPPED') {
           <button matButton="filled" type="button" [disabled]="retrying()" (click)="retryBatch()" [matTooltip]="'batchRetry.resumeHint' | translate">
             <mat-icon>replay</mat-icon>{{ 'batchRetry.action' | translate }}
@@ -33,6 +29,10 @@
           <button matButton="filled" type="button" class="finish-batch" [matTooltip]="'batchFinish.hint' | translate" matTooltipPosition="above" [disabled]="!canFinish()" (click)="finishBatch()">
             <mat-icon>done_all</mat-icon>{{ (finishing() ? 'batchFinish.finishing' : 'batchFinish.action') | translate }}
           </button>
+        } @else if (currentBatch()?.state === 'EDITED') {
+          <span class="app-fxLayout app-row app-center-v app-gap-2 batch-edit-completed" role="status">
+            <mat-icon aria-hidden="true">done_all</mat-icon>{{ 'batchFinish.completed' | translate }}
+          </span>
         }
         <button matButton="filled" [disabled]="anySaving()" (click)="refreshObjects()">{{ 'common.refresh' | translate }}</button>
       </div>
@@ -48,9 +48,9 @@
       </mat-card>
     }
     @if (finishSucceeded()) { <p role="status" class="finish-success">{{ 'batchFinish.success' | translate }}</p> }
-    @if (pendingChanges()) {
+    @if (structureDirty()) {
       <div class="pending-banner" role="status">
-        <strong>{{ (structureDirty() ? 'pendingChanges.tree' : 'pendingChanges.form') | translate }}</strong>
+        <strong>{{ 'pendingChanges.tree' | translate }}</strong>
         <span>{{ 'pendingChanges.choose' | translate }}</span>
         <button mat-button type="button" class="refresh-pending" [disabled]="anySaving()" (click)="refreshObjects()">{{ 'common.refresh' | translate }}</button>
         <button mat-flat-button type="button" class="save-pending" [disabled]="!canSavePending()" (click)="savePending()">{{ 'pendingChanges.save' | translate }}</button>
@@ -76,6 +76,18 @@
                     <mat-icon>account_tree</mat-icon>
                   </mat-button-toggle>
                 </mat-button-toggle-group>
+                @if (viewType === 'structure') {
+                  <button mat-icon-button type="button" class="refresh-structure"
+                    [disabled]="!structureEditor()?.canRefresh()" (click)="structureEditor()?.refresh()"
+                    [attr.aria-label]="'common.refresh' | translate" [matTooltip]="'common.refresh' | translate">
+                    <mat-icon>sync</mat-icon>
+                  </button>
+                  <button mat-icon-button type="button" class="save-structure" [class.is-active]="structureDirty()"
+                    [disabled]="!structureEditor()?.canSave()" (click)="structureEditor()?.save()"
+                    [attr.aria-label]="'pendingChanges.save' | translate" [matTooltip]="'pendingChanges.save' | translate">
+                    <mat-icon>save</mat-icon>
+                  </button>
+                }
                 @if (viewType === 'images' || viewType === 'structure') {
                   <app-confidence-help [primary]="true" />
                 }
@@ -91,14 +103,14 @@
                     [selectedIds]="selectedObjectIds()" [revision]="structureRevision()"
                     [editable]="metadataEditable()" [busy]="objectsPanelLocked()"
                     (dirtyChanged)="structureDirty.set($event)" (savingChanged)="structureSaving.set($event)"
-                    (refreshed)="refreshAfterStructureSave()" (saved)="refreshAfterStructureSave()" (objectSelected)="selectObject($event)" />
+                    (refreshed)="refreshAfterStructureSave()" (saved)="refreshAfterStructureSave()" (objectSelected)="selectObject($event)" (objectsSelected)="selectTreeObjects($event)" />
                 }
                 @case ('list') {
                   <div class="app-maxh-100 app-oa-y" #objectsScroll>
                     <table mat-table [dataSource]="objects()">
                       <ng-container matColumnDef="model">
                         <th mat-header-cell *matHeaderCellDef>{{ 'batchDetail.field.model' | translate }}</th>
-                        <td mat-cell *matCellDef="let object">{{ objectModelKey(object.model) | translate }}</td>
+                        <td mat-cell *matCellDef="let object">{{ objectModelKey(object.model, object.uuid) | translate }}</td>
                       </ng-container>
 
                       <ng-container matColumnDef="percentage">
@@ -230,6 +242,12 @@
               [sideOptions]="sideOptions"
               (dirtyChanged)="bulkDirty.set($event)" (savingChanged)="bulkSaving.set($event)"
               (refreshRequested)="refreshAfterBulkSave()" (saved)="refreshAfterBulkSave()" />
+          } @else if (isBulkObjectSelection()) {
+            <app-bulk-object-edit [batchId]="batchId()!" [objects]="selectedObjects()" [editable]="metadataEditable()"
+              (dirtyChanged)="bulkDirty.set($event)" (savingChanged)="bulkSaving.set($event)"
+              (refreshRequested)="refreshAfterBulkSave()" (saved)="refreshAfterBulkSave()" />
+          } @else if (selectedObjects().length > 1) {
+            <p role="status">{{ 'batchDetail.bulk.sameModelRequired' | translate }}</p>
           } @else {
             <div class="app-fxLayout app-column app-fill">
             <div class="app-fxLayout app-row app-center-v app-toolbar">
@@ -248,7 +266,7 @@
             </div>
             <div class="app-fxLayout app-row app-center-v app-toolbar app-desc">
               <span>
-                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model) | translate }}<span class="app-pipe"></span><strong>{{ formatObjectConfidence(selectedObject()) }}</strong>
+                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model, selectedObject()?.uuid) | translate }}<span class="app-pipe"></span><strong>{{ formatObjectConfidence(selectedObject()) }}</strong>
               </span>
             </div>
             <div class="app-fxFlex app-oh">
@@ -265,6 +283,8 @@
               @if (metadata(); as metadata) {
                 <div class="app-maxh-100 app-oa-y">
                   <app-ndk-editor [mods]="metadata.mods" [model]="metadata.model"
+                    [objectId]="metadata.uuid"
+                    [hierarchy]="metadataContext()?.hierarchy ?? null"
                     [editable]="metadataEditable() && !savingMetadata() && !loadingMetadata() && !structurePending()" [revision]="metadataRevision()"
                     [evidence]="metadata.evidence ?? []" (sourceSelected)="showSource($event)"
                     (changed)="updateNdkMetadata($event)" />
@@ -288,7 +308,7 @@
                 <strong>{{ 'batchDetail.image' | translate }}</strong>
               </div>
               <div>
-                {{ 'batchDetail.field.model' | translate }}: <strong>{{ objectModelKey(imageObject()?.model) | translate }}</strong>
+                {{ 'batchDetail.field.model' | translate }}: <strong>{{ objectModelKey(imageObject()?.model, imageObject()?.uuid) | translate }}</strong>
               </div>
               <button matIconButton type="button" class="app-image-pin"
                 [disabled]="!imagePinned() && !imageUrl()"

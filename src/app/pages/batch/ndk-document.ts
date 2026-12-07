@@ -252,26 +252,28 @@ export class NdkDocument {
   }
 
   visibleInSimpleForm(binding: NdkBinding): boolean {
-    if (binding.definition.usage === 'M' || this.changed(binding) || this.isRemoved(binding)) return true;
-    if (binding.definition.kind !== 'group') return !!this.value(binding).trim();
-    if (binding.targetId && this.added.has(binding.targetId)) return true;
+    if (this.changed(binding) || this.isRemoved(binding)) return true;
+    const definition = binding.definition;
+    if (definition.kind !== 'attribute' && definition.usage === 'M') return true;
+    const target = binding.targetId ? this.nodes.get(binding.targetId) : undefined;
+    if (definition.kind === 'attribute') return !!target && attribute(target, definition.attribute!) !== null;
+    if (target) return true;
     return (binding.definition.children ?? []).some(child =>
       this.instances(child, binding.id).some(instance => this.visibleInSimpleForm(instance)));
   }
 
-  // Existing incomplete records must still allow corrections to unrelated fields.
-  // New groups are validated in full, even when only their first field was edited.
+  // Saving a draft validates edited fields, including fields in newly materialized groups.
+  // Required fields are checked only for full validation, not when saving a draft.
   valid(definitions: readonly NdkDefinition[], parentId = 'root', mode: 'all' | 'changes' = 'all'): boolean {
     for (const definition of definitions) {
       for (const binding of this.instances(definition, parentId)) {
         if (this.isRemoved(binding)) continue;
         if (definition.kind === 'group') {
-          const created = binding.targetId !== undefined && !this.originalNodes.has(binding.targetId);
-          if (this.exists(binding) && !this.valid(definition.children ?? [], binding.id, created ? 'all' : mode)) return false;
+          if (this.exists(binding) && !this.valid(definition.children ?? [], binding.id, mode)) return false;
           continue;
         }
         if (mode === 'changes' && !this.changed(binding)) continue;
-        if (definition.required && !this.value(binding).trim()) return false;
+        if (mode === 'all' && definition.required && !this.value(binding).trim()) return false;
         if (definition.id === 'page/pageIndex' && this.value(binding) && !/^[1-9]\d*$/.test(this.value(binding))) return false;
       }
     }

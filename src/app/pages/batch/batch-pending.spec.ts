@@ -10,7 +10,7 @@ import { MetadataResponse, MetacheckApiService } from '../../services/metacheck-
 const XML = '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo ID="T"><title>Original</title></titleInfo></mods>';
 
 describe('pending edit panels', () => {
-  function setup() {
+  function setup(model = 'volume', hierarchy?: string) {
     const pending = new Subject<MetadataResponse>();
     const finishResponses: Subject<{ message: string }>[] = [];
     let reads = 0;
@@ -26,13 +26,13 @@ describe('pending edit panels', () => {
             finishResponses.push(response);
             return response;
           },
-          listObjects: () => of([{ uuid: 'root', model: 'volume' }]),
+          listObjects: () => of([{ uuid: 'root', model }]),
           getBatchStructure: () => of({ revision: 'r1', elements: [
-            { id: 'root', type: 'volume', parent_id: null, allowedChildren: ['chapter'], canDelete: false },
+            { id: 'root', type: model, hierarchy, parent_id: null, allowedChildren: ['chapter'], canDelete: false },
             { id: 'c1', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
             { id: 'c2', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
           ] }),
-          getObjectMetadata: () => { reads++; return of({ uuid: 'root', model: 'volume', mods: XML }); },
+          getObjectMetadata: () => { reads++; return of({ uuid: 'root', model, mods: XML }); },
           updateObjectMetadata: () => { writes++; return pending; },
         } },
       ],
@@ -48,6 +48,15 @@ describe('pending edit panels', () => {
     input.value = value;
     input.dispatchEvent(new Event('input'));
   }
+
+  it('selects the periodical title form from structure even in the image view', async () => {
+    const { fixture, element } = setup('title', 'periodical');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('app-batch-structure')).toBeNull();
+    expect(element.querySelector('.ndk-profile strong')?.textContent).toBe('proarc.model.model:ndkperiodical');
+    expect(element.querySelector('[data-definition="titleInfo/title"] input')).not.toBeNull();
+  });
   async function confirmReview(fixture: ComponentFixture<Batch>) {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -105,6 +114,7 @@ describe('pending edit panels', () => {
     fixture.detectChanges();
     expect(TestBed.inject(AppStateService).currentBatch()?.state).toBe('EDITED');
     expect(element.querySelector('.finish-batch')).toBeNull();
+    expect(element.querySelector('.batch-header-actions .batch-edit-completed')?.textContent).toContain('batchFinish.completed');
     expect(element.querySelector('.finish-success')?.textContent).toContain('batchFinish.success');
     expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.disabled).toBe(true);
     expect(fixture.componentInstance.canLeave()).toBe(true);
@@ -121,7 +131,7 @@ describe('pending edit panels', () => {
     expect(finish.disabled).toBe(true);
     finish.click();
     expect(finishResponses).toHaveLength(0);
-    element.querySelector<HTMLButtonElement>('.save-pending')!.click();
+    element.querySelector<HTMLButtonElement>('.save-metadata-button')!.click();
     fixture.detectChanges();
     expect(finish.disabled).toBe(true);
     pending.next({ uuid: 'root', model: 'volume', mods: XML.replace('Original', 'Changed') });
@@ -176,7 +186,8 @@ describe('pending edit panels', () => {
     expect(areas[2].classList.contains('panel-muted')).toBe(false);
     expect(areas[2].hasAttribute('inert')).toBe(false);
     expect(fixture.componentInstance.canLeave()).toBe(false);
-    element.querySelector<HTMLButtonElement>('.refresh-pending')!.click();
+    expect(element.querySelector('.pending-banner')).toBeNull();
+    element.querySelector<HTMLButtonElement>('.refresh-metadata-button')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(counts().reads).toBe(2);
@@ -193,6 +204,9 @@ describe('pending edit panels', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(element.querySelectorAll('.node-actions').length).toBe(3);
+    expect(element.querySelector('app-batch-structure .refresh-structure')).toBeNull();
+    expect(element.querySelector<HTMLButtonElement>('.save-structure')!.disabled).toBe(true);
+    expect(element.querySelector('.refresh-structure')?.closest('.app-toolbar')?.querySelector('mat-button-toggle[value=structure]')).not.toBeNull();
     element.querySelectorAll<HTMLButtonElement>('.node-actions')[2].click();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -211,33 +225,73 @@ describe('pending edit panels', () => {
     fixture.componentInstance.setViewType('images');
     fixture.detectChanges();
     expect(element.querySelector('app-batch-structure')).not.toBeNull();
-    element.querySelector<HTMLButtonElement>('.refresh-pending')!.click();
+    expect(element.querySelector<HTMLButtonElement>('.save-structure')!.disabled).toBe(false);
+    element.querySelector<HTMLButtonElement>('.refresh-structure')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.componentInstance.canLeave()).toBe(true);
     expect(areas[1].hasAttribute('inert')).toBe(false);
-    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent?.trim())).toEqual(['root','c1','c2']);
+    expect([...element.querySelectorAll('[data-node-id]')].map(node => node.getAttribute('data-node-id'))).toEqual(['root','c1','c2']);
+    element.querySelector<HTMLButtonElement>('mat-button-toggle[value=images] button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.refresh-structure')).toBeNull();
+    expect(element.querySelector('.save-structure')).toBeNull();
   });
 
-  it('keeps form changes pending until Save succeeds and leaves the image panel active', async () => {
+  it.each(['Saved title', ''])('saves the title draft "%s", including an empty required value, and keeps changes pending until success', async (title) => {
     const { fixture, element, pending, counts } = setup();
     await fixture.whenStable();
     fixture.detectChanges();
-    editTitle(element, 'Saved title');
+    editTitle(element, title);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(counts().writes).toBe(0);
-    element.querySelector<HTMLButtonElement>('.save-pending')!.click();
+    expect(element.querySelector('.pending-banner')).toBeNull();
+    const save = element.querySelector<HTMLButtonElement>('.save-metadata-button')!;
+    expect(save.disabled).toBe(false);
+    save.click();
     fixture.detectChanges();
     expect(counts().writes).toBe(1);
     expect(fixture.componentInstance.canLeave()).toBe(false);
     expect(element.querySelectorAll('as-split-area')[2].hasAttribute('inert')).toBe(false);
-    pending.next({ uuid: 'root', model: 'volume', mods: XML.replace('Original', 'Saved title') });
+    pending.next({ uuid: 'root', model: 'volume', mods: XML.replace('Original', title) });
     pending.complete();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(element.querySelector('.pending-banner')).toBeNull();
     expect(fixture.componentInstance.canLeave()).toBe(true);
-    expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.value).toBe('Saved title');
+    expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.value).toBe(title);
+  });
+
+  it('saves a new publisher and creation date without requiring unrelated missing catalogue fields', async () => {
+    const { fixture, element, counts } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    // The full form exposes optional fields before they have a value.
+    element.querySelector<HTMLButtonElement>('mat-button-toggle[value=full] button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('[data-definition="originInfo/agent"] .group-toggle')!.click();
+    fixture.detectChanges();
+    const publisher = element.querySelector<HTMLInputElement>('[data-definition="originInfo/agent/namePart/value"] input')!;
+    publisher.value = 'test';
+    publisher.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('[data-definition="originInfo/dateCreated"] .group-toggle')!.click();
+    fixture.detectChanges();
+    const date = element.querySelector<HTMLInputElement>('[data-definition="originInfo/dateCreated/value"] input')!;
+    date.value = '2002';
+    date.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const save = element.querySelector<HTMLButtonElement>('.save-metadata-button')!;
+    expect(save.disabled).toBe(false);
+    expect(element.querySelector('.pending-banner')).toBeNull();
+    expect(element.querySelectorAll('as-split-area')[0].hasAttribute('inert')).toBe(true);
+    save.click();
+    fixture.detectChanges();
+    expect(counts().writes).toBe(1);
   });
 });

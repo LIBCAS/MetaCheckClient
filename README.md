@@ -1,6 +1,13 @@
 # MetaCheckClient
 MetaCheckClient
 
+## Build
+
+Run `npm ci` and `npm run build`. Before compilation, the build downloads the latest
+ProArc form definitions and translations from `proarc/proarc-client` on GitHub
+(branch `master`). Network access to GitHub is required; a failed import stops the build.
+See [ProArc form import](src/assets/proarc-ndk/README.md) for details.
+
 ## Keycloak
 
 Authentication uses the same public Keycloak client as ProArc (keycloak-js 26.2.4,

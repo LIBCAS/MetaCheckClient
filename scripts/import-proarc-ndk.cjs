@@ -2,19 +2,78 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const JSON6 = require('json-6');
 const root = path.resolve(__dirname, '..');
-const proarc = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(root, '../../ProArc/proarc-client');
-const JSON6 = require(path.join(proarc, 'node_modules/json-6'));
-const source = path.join(proarc, 'src');
-const dictionaries = Object.fromEntries(['cs', 'en'].map(lang => [lang, JSON.parse(fs.readFileSync(path.join(source, `assets/i18n/${lang}.json`), 'utf8'))]));
+const repository = 'proarc/proarc-client';
+const modelTemplates = {
+  ndkmonographvolume: 'NdkMonographVolume',
+  ndkmonographtitle: 'NdkMonographTitle',
+  ndkmonographunit: 'NdkMonographUnit',
+  ndkmonographsupplement: 'NdkMonographSupplement',
+  ndkperiodical: 'NdkPeriodical',
+  ndkperiodicalvolume: 'NdkPeriodicalVolume',
+  ndkperiodicalissue: 'NdkPeriodicalIssue',
+  ndkperiodicalsupplement: 'NdkPeriodicalSupplement',
+  ndkarticle: 'NdkArticle',
+  ndkchapter: 'NdkChapter',
+  ndkmap: 'NdkMap',
+  ndkgraphic: 'NdkGraphic',
+  ndkpicture: 'NdkPicture',
+  ndksheetmusic: 'NdkSheetMusic',
+};
+const sourcePaths = [
+  ...Object.values(modelTemplates).flatMap(template => ['rda', 'aacr'].map(
+    standard => `assets/templates/${standard}/${template}.${standard}.template.json6`,
+  )),
+  'app/model/modelTemplate.ts',
+  'app/editors/editor-page/editor-page.component.html',
+  'app/editors/editor-page/editor-page.component.ts',
+  'app/model/page.model.ts',
+  'assets/i18n/cs.json',
+  'assets/i18n/en.json',
+];
+
+async function download(url) {
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'metacheck-proarc-import' },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`Cannot download ${url}: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+async function main() {
+  let sources;
+  let provenance;
+  if (process.argv[2]) {
+    const source = path.resolve(process.argv[2], 'src');
+    sources = new Map(sourcePaths.map(relative => [relative, fs.readFileSync(path.join(source, relative))]));
+    provenance = { source: repository, origin: 'local' };
+  } else {
+    const commit = JSON.parse((await download(`https://api.github.com/repos/${repository}/commits/master`)).toString('utf8')).sha;
+    if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/.test(commit)) {
+      throw new Error('GitHub did not return a valid commit for ProArc master.');
+    }
+    console.log(`Downloading ProArc forms from master (${commit}).`);
+    sources = new Map(await Promise.all(sourcePaths.map(async relative => [
+      relative, await download(`https://raw.githubusercontent.com/${repository}/${commit}/src/${relative}`),
+    ])));
+    provenance = { source: repository, branch: 'master', commit };
+  }
+  importDefinitions(sources, provenance);
+}
+
+function importDefinitions(sources, provenance) {
+const pendingWrites = new Map();
+const dictionaries = Object.fromEntries(['cs', 'en'].map(lang => [lang, JSON.parse(sources.get(`assets/i18n/${lang}.json`).toString('utf8'))]));
 const imported = {};
 for (const lang of ['cs','en']) {
-  imported[lang] = Object.fromEntries(['mods','lang','role','identifier','pageType'].map(key => [key, dictionaries[lang][key]]));
+  imported[lang] = Object.fromEntries(['mods','lang','role','identifier','pageType','model'].map(key => [key, dictionaries[lang][key]]));
   imported[lang].page = dictionaries[lang].editor.page;
   imported[lang].identifierEditor = dictionaries[lang].editor.identifier;
   imported[lang].optionLabels = {};
 }
-const manifest = { source: 'ProArc/proarc-client', files: {}, selectorCorrections: [
+const manifest = { ...provenance, files: {}, selectorCorrections: [
   'Template /value selectors bind XML text, not a value element.',
   'Nested subject/name and relatedItem selectors are resolved within their actual parent occurrence.',
   'note/@xlink binds xlink:href, according to the ProArc model key.',
@@ -29,9 +88,9 @@ const optionIndices = new Map();
 const assetDir = path.join(root, 'src/assets/proarc-ndk');
 fs.mkdirSync(assetDir, { recursive: true });
 function record(relative, copy = false) {
-  const data = fs.readFileSync(path.join(source, relative));
+  const data = sources.get(relative);
   manifest.files[relative] = crypto.createHash('sha256').update(data).digest('hex');
-  if (copy) fs.writeFileSync(path.join(assetDir, path.basename(relative)), data);
+  if (copy) pendingWrites.set(path.join(assetDir, path.basename(relative)), data);
   return data.toString('utf8');
 }
 function options(values, prefix) {
@@ -89,9 +148,14 @@ function normalize(fields, parents = []) {
   });
 }
 const profiles = {};
-for (const standard of ['rda','aacr']) {
-  const relative = `assets/templates/${standard}/NdkMonographVolume.${standard}.template.json6`;
-  profiles[standard] = normalize(JSON6.parse(record(relative, true)));
+const modelProfiles = {};
+record('app/model/modelTemplate.ts');
+for (const [model, template] of Object.entries(modelTemplates)) {
+  modelProfiles[model] = {};
+  for (const standard of ['rda','aacr']) {
+    const relative = `assets/templates/${standard}/${template}.${standard}.template.json6`;
+    modelProfiles[model][standard] = normalize(JSON6.parse(record(relative, true)));
+  }
 }
 record('app/editors/editor-page/editor-page.component.html');
 record('app/editors/editor-page/editor-page.component.ts');
@@ -118,7 +182,7 @@ for (const lang of ['cs','en']) {
   const file = path.join(root, `src/assets/i18n/${lang}.json`);
   const dictionary = JSON.parse(fs.readFileSync(file, 'utf8'));
   dictionary.proarc = imported[lang];
-  fs.writeFileSync(file, JSON.stringify(dictionary, null, 2) + '\n');
+  pendingWrites.set(file, JSON.stringify(dictionary, null, 2) + '\n');
 }
 for (const lang of ['cs','en']) {
   const check = nodes => nodes.forEach(node => {
@@ -129,12 +193,27 @@ for (const lang of ['cs','en']) {
     if (node.children) check(node.children);
   });
   Object.values(profiles).forEach(check);
+  Object.values(modelProfiles).forEach(standards => Object.values(standards).forEach(check));
 }
-fs.writeFileSync(path.join(root, 'src/app/pages/batch/ndk-definitions.generated.ts'),
+const serialize = value => JSON.stringify(value, (key, value) => key === 'options' ? `__ndk_options_${optionIndices.get(value)}__` : value, 2)
+  .replace(/"__ndk_options_(\d+)__"/g, 'NDK_OPTIONS[$1]');
+pendingWrites.set(path.join(root, 'src/app/pages/batch/ndk-definitions.generated.ts'),
   '// Generated by scripts/import-proarc-ndk.cjs from ProArc sources.\nimport { NdkDefinition, NdkOption, NdkProfile } from "./ndk-definition";\n'
   + 'const NDK_OPTIONS: readonly (readonly NdkOption[])[] = ' + JSON.stringify(optionSets, null, 2) + ';\n'
-  + 'export const NDK_DEFINITIONS: Readonly<Record<NdkProfile, readonly NdkDefinition[]>> = '
-  + JSON.stringify(profiles, (key, value) => key === 'options' ? `__ndk_options_${optionIndices.get(value)}__` : value, 2)
-    .replace(/"__ndk_options_(\d+)__"/g, 'NDK_OPTIONS[$1]') + ';\n');
-fs.writeFileSync(path.join(assetDir, 'source-manifest.json'), JSON.stringify(manifest,null,2)+'\n');
-console.log('Imported ProArc NDK page and monograph volume profiles (RDA/AACR), options and translations.');
+  + 'export const NDK_MODEL_DEFINITIONS: Readonly<Record<' + Object.keys(modelProfiles).map(model => JSON.stringify(model)).join(' | ')
+  + ', Readonly<Record<"rda" | "aacr", readonly NdkDefinition[]>>>> = ' + serialize(modelProfiles) + ';\n'
+  + 'export const NDK_DEFINITIONS: Readonly<Record<NdkProfile, readonly NdkDefinition[]>> = {\n'
+  + 'rda: NDK_MODEL_DEFINITIONS.ndkmonographvolume.rda,\naacr: NDK_MODEL_DEFINITIONS.ndkmonographvolume.aacr,\n'
+  + 'page: ' + serialize(profiles.page) + '\n};\n');
+pendingWrites.set(path.join(root, 'src/app/pages/batch/ndk-models.generated.ts'),
+  '// Generated by scripts/import-proarc-ndk.cjs from ProArc sources.\n'
+  + 'export const NDK_MODEL_TEMPLATES = ' + JSON.stringify(modelTemplates, null, 2) + ' as const;\n');
+pendingWrites.set(path.join(assetDir, 'source-manifest.json'), JSON.stringify(manifest,null,2)+'\n');
+for (const [file, content] of pendingWrites) fs.writeFileSync(file, content);
+console.log(`Imported ProArc NDK page and ${Object.keys(modelProfiles).length} model profiles (RDA/AACR), options and translations.`);
+}
+
+main().catch(error => {
+  console.error('ProArc form import failed:', error.message);
+  process.exitCode = 1;
+});

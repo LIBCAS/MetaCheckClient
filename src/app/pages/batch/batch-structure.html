@@ -1,12 +1,10 @@
 <section [attr.aria-label]="'batchStructure.title' | translate" [attr.aria-busy]="loading() || saving()">
-  <div class="tree-edit-toolbar">
-    @if (selectedPagesForMove().length > 1) { <span role="status">{{ 'batchStructure.selectedForMove' | translate: { count: selectedPagesForMove().length } }}</span> }
-    @if (dirty()) { <strong role="status">{{ 'pendingChanges.tree' | translate }}</strong> }
-    @if (editable()) {
-      <button mat-button type="button" class="refresh-structure" [disabled]="saving() || loading()" (click)="refresh()">{{ 'common.refresh' | translate }}</button>
-      <button mat-flat-button type="button" class="save-structure" [disabled]="!dirty() || !canEdit()" (click)="save()">{{ 'pendingChanges.save' | translate }}</button>
-    }
-  </div>
+  @if (selectedPagesForMove().length > 1 || dirty()) {
+    <div class="tree-edit-toolbar">
+      @if (selectedPagesForMove().length > 1) { <span role="status">{{ 'batchStructure.selectedForMove' | translate: { count: selectedPagesForMove().length } }}</span> }
+      @if (dirty()) { <strong role="status">{{ 'pendingChanges.tree' | translate }}</strong> }
+    </div>
+  }
   @if (saving()) { <p role="status">{{ 'batchStructure.edit.saving' | translate }}</p> }
   @if (busy() && editable()) { <p>{{ 'batchStructure.edit.finishMetadata' | translate }}</p> }
   @if (errorDetail() && !failed()) {
@@ -34,7 +32,7 @@
           @if (row.hasChildren) {
             <button type="button" class="expander" (click)="toggle(row.element.id)"
               [attr.aria-expanded]="!collapsed().has(row.element.id)"
-              [attr.aria-label]="(collapsed().has(row.element.id) ? 'batchStructure.expand' : 'batchStructure.collapse') | translate: { id: row.element.id }">
+              [attr.aria-label]="(collapsed().has(row.element.id) ? 'batchStructure.expand' : 'batchStructure.collapse') | translate: { id: nodeTitle(row.element.id) || uuidLabel(row.element.id) }">
               <mat-icon aria-hidden="true">{{ collapsed().has(row.element.id) ? 'chevron_right' : 'expand_more' }}</mat-icon>
             </button>
           } @else { <span class="expander-space" aria-hidden="true"></span> }
@@ -42,10 +40,9 @@
             [attr.aria-pressed]="selected(row.element.id)" (click)="select(row.element, $event)" [disabled]="saving()"
             [draggable]="canEdit() && !!row.element.parent_id" (dragstart)="dragStart($event, row.element)" (dragend)="endDrag()">
             @if (canEdit() && row.element.parent_id) { <mat-icon class="drag-grip" aria-hidden="true">drag_indicator</mat-icon> }
-            <span class="model">{{ modelKey(row.element.type) | translate }}</span>
-            @if (row.element.pageIndex != null) { <span>{{ 'metadata.field.pageIndex' | translate }}: {{ row.element.pageIndex }}</span> }
-            @if (nodeTitle(row.element.id); as title) { <span class="node-title">{{ title }}</span> }
-            <span class="uuid">{{ row.element.id }}</span>
+            <span class="model">{{ modelKey(row.element) | translate }}</span>
+            @if (nodeTitle(row.element.id); as title) { <span class="node-title" [title]="title">{{ title }}</span> }
+            @else { <span class="uuid">{{ uuidLabel(row.element.id) }}</span> }
           </button>
           @if (editable()) {
             <button type="button" mat-icon-button class="node-actions" [matMenuTriggerFor]="actions" [disabled]="!canEdit()"

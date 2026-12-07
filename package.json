@@ -4,7 +4,10 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
+    "import:proarc": "node scripts/import-proarc-ndk.cjs",
+    "prebuild": "npm run import:proarc",
     "build": "ng build",
+    "prewatch": "npm run import:proarc",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
@@ -44,6 +47,7 @@
     "@angular/cli": "^21.0.4",
     "@angular/compiler-cli": "^21.0.0",
     "jsdom": "^27.1.0",
+    "json-6": "^1.1.9",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"
   }

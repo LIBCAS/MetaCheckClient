@@ -1,3 +1,9 @@
+.batch-header { padding-block: 8px; }
+.batch-header-row, .batch-breadcrumbs, .batch-header-actions { flex-wrap: wrap; }
+.batch-header-info { min-width: 0; }
+.batch-header-actions { margin-inline-start: auto; }
+.batch-edit-completed { color: var(--mat-sys-primary); }
+
 .mat-mdc-table {
   .mat-mdc-row {
     &.app-row-selected {

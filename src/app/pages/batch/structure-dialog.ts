@@ -8,11 +8,13 @@ import { MatSelectModule } from '@angular/material/select';
 import { TranslatePipe } from '@ngx-translate/core';
 import { StructureElement } from '../../services/metacheck-api.service';
 import { objectModelKey } from '../../i18n/metacheck-translation-keys';
+import { ndkObjectContext } from './ndk-profile';
 
 export interface StructureDialogData {
   mode: 'add' | 'move' | 'delete';
   selectionCount?: number;
   node: StructureElement;
+  elements?: readonly StructureElement[];
   types: readonly string[];
   parents: readonly { node: StructureElement; title: string }[];
 }
@@ -28,7 +30,10 @@ export interface StructureDialogResult { type: string; title: string; parentId: 
 export class StructureDialog {
   readonly data = inject<StructureDialogData>(MAT_DIALOG_DATA);
   private readonly ref = inject(MatDialogRef<StructureDialog, StructureDialogResult>);
-  protected readonly modelKey = objectModelKey;
+  protected modelKey(model: string, node = this.data.node): string {
+    const context = ndkObjectContext(node.id, model, this.data.elements ?? [this.data.node]);
+    return objectModelKey(model, context.hierarchy);
+  }
   protected readonly form = new FormGroup({
     type: new FormControl(this.data.types[0] ?? '', { nonNullable: true }),
     title: new FormControl('', { nonNullable: true, validators: this.data.mode === 'add' ? [Validators.required, Validators.pattern(/\S/)] : [] }),

@@ -24,9 +24,36 @@ function child(session: NdkDocument, parent: NdkBinding, id: string): NdkBinding
 }
 
 describe('ProArc NDK MODS bindings', () => {
+  it('shows supplied elements and attributes, but adds missing M fields only for elements', () => {
+    const session = new NdkDocument('<mods xmlns="http://www.loc.gov/mods/v3"><originInfo><agent><namePart/></agent><dateCreated/></originInfo><titleInfo type=""/></mods>');
+    const publication = session.instances(definition('originInfo'))[0];
+    expect(session.visibleInSimpleForm(publication)).toBe(true);
+    expect(session.visibleInSimpleForm(child(session, publication, 'originInfo/agent'))).toBe(true);
+    expect(session.visibleInSimpleForm(child(session, publication, 'originInfo/dateCreated'))).toBe(true);
+    expect(session.visibleInSimpleForm(child(session, publication, 'originInfo/issuance'))).toBe(true);
+    expect(session.visibleInSimpleForm(child(session, publication, 'originInfo/eventType'))).toBe(false);
+    expect(session.visibleInSimpleForm(child(session, publication, 'originInfo/copyrightDate'))).toBe(false);
+    const title = session.instances(definition('titleInfo'))[0];
+    expect(session.visibleInSimpleForm(child(session, title, 'titleInfo/type'))).toBe(true);
+  });
+
+  it('does not expose missing attributes from defaults or M usage, and retains edited attributes', () => {
+    const session = new NdkDocument('<mods xmlns="http://www.loc.gov/mods/v3"><originInfo><place><placeTerm>Praha</placeTerm></place></originInfo></mods>');
+    const publication = session.instances(definition('originInfo'))[0];
+    const place = child(session, publication, 'originInfo/place');
+    const term = child(session, place, 'originInfo/place/placeTerm');
+    const type = child(session, term, 'originInfo/place/placeTerm/type');
+    expect(session.value(type)).toBe('text');
+    expect(session.visibleInSimpleForm(type)).toBe(false);
+    const edited = session.apply({ kind: 'value', id: type.id, value: 'code' });
+    expect(edited.visibleInSimpleForm(type)).toBe(true);
+    const reset = edited.apply({ kind: 'reset', id: type.id });
+    expect(reset.visibleInSimpleForm(type)).toBe(false);
+  });
+
   it('uses the entire imported monograph profiles, not the earlier flat field list', () => {
     expect(NDK_DEFINITIONS.rda.map(item => item.id)).toEqual([
-      'titleInfo','name','originInfo','location','subject','language','abstract','physicalDescription','note',
+      'titleInfo','name','originInfo','location','subject','language','abstract','physicalDescription','tableOfContents','note',
       'genre','identifier','classification','typeOfResource','part','recordInfo','relatedItem',
     ]);
     expect(definition('relatedItem/subject/topic/valueURI').kind).toBe('attribute');
@@ -126,17 +153,23 @@ describe('ProArc NDK MODS bindings', () => {
     expect(edited.serialize()).toContain('Původní název');
   });
 
-  it('still blocks clearing required values and incomplete newly created groups when validating edits', () => {
+  it('allows incomplete drafts and clearing required values while retaining full validation', () => {
     const session = new NdkDocument(XML);
     const title = child(session, session.instances(definition('titleInfo'))[0], 'titleInfo/title');
     const cleared = session.apply({ kind: 'value', id: title.id, value: '' });
-    expect(cleared.valid(NDK_DEFINITIONS.rda, 'root', 'changes')).toBe(false);
+    expect(cleared.valid(NDK_DEFINITIONS.rda, 'root', 'changes')).toBe(true);
+    expect(cleared.valid(NDK_DEFINITIONS.rda)).toBe(false);
 
     const empty = new NdkDocument(null);
     const publication = empty.instances(definition('originInfo'))[0];
-    const publisher = child(empty, publication, 'originInfo/publisher');
+    const agent = child(empty, publication, 'originInfo/agent');
+    const name = child(empty, agent, 'originInfo/agent/namePart');
+    const publisher = child(empty, name, 'originInfo/agent/namePart/value');
     const created = empty.apply({ kind: 'value', id: publisher.id, value: 'New publisher' });
-    // The new originInfo also requires eventType, which has not been supplied.
-    expect(created.valid(NDK_DEFINITIONS.rda, 'root', 'changes')).toBe(false);
+    // Missing eventType/issuance does not block saving a publisher draft.
+    expect(created.valid(NDK_DEFINITIONS.rda, 'root', 'changes')).toBe(true);
+    expect(created.valid(NDK_DEFINITIONS.rda)).toBe(false);
+    const xml = new DOMParser().parseFromString(created.serialize(), 'application/xml');
+    expect(xml.getElementsByTagNameNS('http://www.loc.gov/mods/v3', 'agent')[0].textContent).toBe('New publisher');
   });
 });

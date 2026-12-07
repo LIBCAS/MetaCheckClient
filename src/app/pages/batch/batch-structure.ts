@@ -1,14 +1,16 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MatIconModule } from '@angular/material/icon';
 import { BatchStructure, MetacheckApiService, ObjectInfo, StructureElement, apiErrorMessage } from '../../services/metacheck-api.service';
 import { objectModelKey } from '../../i18n/metacheck-translation-keys';
+import { ndkObjectContext, resolveNdkModel } from './ndk-profile';
+import { proarcObjectLabel, proarcPageLabel } from './proarc-object-label';
 import { confidenceRowClass } from './confidence';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatButtonModule } from '@angular/material/button';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { EMPTY, catchError, finalize, from, map, mergeMap } from 'rxjs';
 import { StructureDialog, StructureDialogResult } from './structure-dialog';
 import { canMoveStructure, canDeleteStructure, deleteStructure, StructureDropPosition, structureDraftSignature, withDraftRules, dropStructureGroup, reorderStructureGroup } from './structure-edit';
 
@@ -77,11 +79,11 @@ export class BatchStructureView {
   private structureRevision: string | undefined;
   protected readonly saving = signal(false);
   protected readonly dragging = signal<readonly string[]>([]);
-  private readonly localPageSelection = signal<ReadonlySet<string> | null>(null);
+  private readonly localSelection = signal<ReadonlySet<string> | null>(null);
   private selectionAnchor: string | null = null;
   private readonly selectedPageIds = computed(() => {
-    const local = this.localPageSelection();
-    if (local !== null) return local;
+    const local = this.localSelection();
+    if (local !== null) return new Set(this.elements().filter(node => node.type === 'page' && local.has(node.id)).map(node => node.id));
     const selected = new Set([...this.selectedIds()].map(id => id.replace(/^uuid:/, '')));
     return new Set(this.elements().filter(node => node.type === 'page' && selected.has(node.id.replace(/^uuid:/, ''))).map(node => node.id));
   });
@@ -91,7 +93,10 @@ export class BatchStructureView {
   protected readonly dropPosition = signal<StructureDropPosition | null>(null);
   protected readonly canEdit = computed(() => this.editable() && !this.busy() && !this.loading()
     && !this.saving() && this.elements().every(node => Array.isArray(node.allowedChildren)));
+  readonly canSave = computed(() => this.dirty() && this.canEdit());
+  readonly canRefresh = computed(() => !this.saving() && !this.loading() && !this.busy());
   readonly objectSelected = output<ObjectInfo>();
+  readonly objectsSelected = output<readonly ObjectInfo[]>();
   private readonly api = inject(MetacheckApiService);
   protected readonly elements = signal<readonly StructureElement[]>([]);
   protected readonly loading = signal(false);
@@ -99,13 +104,52 @@ export class BatchStructureView {
   protected readonly errorDetail = signal<string | null>(null);
   protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
   private readonly retryRevision = signal(0);
-  protected readonly modelKey = objectModelKey;
+  protected modelKey(node: StructureElement): string {
+    const context = ndkObjectContext(node.id, node.type, this.elements());
+    return objectModelKey(context.model, context.hierarchy);
+  }
   private readonly allRows = computed(() => structureRows(this.elements()));
   protected readonly rows = computed(() => this.allRows().filter(
     row => !row.ancestors.some(id => this.collapsed().has(id))));
   private readonly objectById = computed(() => new Map(this.objects().map(object => [object.uuid.replace(/^uuid:/, ''), object])));
+  private readonly labelRevision = signal(0);
+  private readonly labelMetadata = signal<ReadonlyMap<string, string | null>>(new Map());
+  private readonly translator = inject(TranslateService);
+  private readonly languageChanged = toSignal(this.translator.onLangChange);
+  private readonly labels = computed(() => {
+    this.languageChanged();
+    const metadata = this.labelMetadata();
+    return new Map(this.elements().map(node => {
+      const id = node.id.replace(/^uuid:/, '');
+      const object = this.objectById().get(id);
+      const field = (name: string) => object?.elementsInfoResponse?.find(field => field.field === name)?.value;
+      const context = ndkObjectContext(node.id, node.type, this.elements());
+      const model = resolveNdkModel(context.model, context.hierarchy);
+      const label = model === 'page'
+        ? proarcPageLabel(field('pageNumber'), field('pageType'), type => this.translator.instant(`proarc.pageType.${type}`))
+        : metadata.has(id) ? proarcObjectLabel(metadata.get(id) ?? null, model) : field('title')?.trim() ?? '';
+      return [id, label || node.title?.trim() || ''];
+    }));
+  });
 
   constructor() {
+    effect(onCleanup => {
+      const batchId = this.batchId();
+      const objects = this.objects();
+      this.labelRevision();
+      const nodes = untracked(this.elements);
+      const available = new Map(objects.map(object => [object.uuid.replace(/^uuid:/, ''), object]));
+      this.labelMetadata.set(new Map());
+      const subscription = from(nodes.filter(node => node.type !== 'page' && available.has(node.id.replace(/^uuid:/, '')))).pipe(
+        mergeMap(node => {
+          const id = node.id.replace(/^uuid:/, '');
+          return this.api.getObjectMetadata(batchId, available.get(id)!.uuid).pipe(
+            map(metadata => ({ id, mods: metadata.mods })), catchError(() => EMPTY),
+          );
+        }, 4),
+      ).subscribe(({ id, mods }) => this.labelMetadata.update(values => new Map([...values, [id, mods]])));
+      onCleanup(() => subscription.unsubscribe());
+    });
     effect(onCleanup => {
       const batchId = this.batchId();
       this.revision();
@@ -131,9 +175,9 @@ export class BatchStructureView {
   }
 
   protected nodeTitle(id: string): string {
-    return this.elements().find(node => node.id === id)?.title
-      ?? this.objectById().get(id.replace(/^uuid:/, ''))?.elementsInfoResponse?.find(field => field.field === 'title')?.value ?? '';
+    return this.labels().get(id.replace(/^uuid:/, '')) ?? '';
   }
+  protected uuidLabel(id: string): string { return `uuid:${id.replace(/^uuid:/, '')}`; }
   protected creatable(node: StructureElement): readonly string[] { return (node.allowedChildren ?? []).filter(type => type !== 'page'); }
   private readonly parentChoices = computed(() => {
     const nodes = this.elements();
@@ -164,7 +208,7 @@ export class BatchStructureView {
     const movingIds = this.moveIds(node);
     this.dialog.open<StructureDialog, import('./structure-dialog').StructureDialogData, StructureDialogResult>(StructureDialog, {
       width: '520px', maxWidth: '95vw',
-      data: { mode, node, selectionCount: mode === 'move' ? movingIds.length : 1, types: this.creatable(node), parents: this.destinations(node).map(parent => ({ node: parent, title: this.nodeTitle(parent.id) })) },
+      data: { mode, node, elements: this.elements(), selectionCount: mode === 'move' ? movingIds.length : 1, types: this.creatable(node), parents: this.destinations(node).map(parent => ({ node: parent, title: this.nodeTitle(parent.id) })) },
     }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
       if (!result || !this.canEdit()) return;
       if (mode === 'add') {
@@ -177,10 +221,10 @@ export class BatchStructureView {
   protected dragStart(event: DragEvent, node: StructureElement): void {
     if (!this.canEdit() || !node.parent_id) { event.preventDefault(); return; }
     if (node.type === 'page' && !this.selectedPageIds().has(node.id)) {
-      this.localPageSelection.set(new Set([node.id]));
+      this.localSelection.set(new Set([node.id]));
       this.selectionAnchor = node.id;
     } else if (node.type !== 'page') {
-      this.localPageSelection.set(new Set());
+      this.localSelection.set(new Set());
       this.selectionAnchor = null;
     }
     const ids = this.moveIds(node);
@@ -227,13 +271,14 @@ export class BatchStructureView {
   private acceptServer(structure: BatchStructure): void {
     this.structureRevision = structure.revision;
     this.baseline = structure.elements;
-    const selection = untracked(this.localPageSelection);
+    const selection = untracked(this.localSelection);
     if (selection !== null) {
-      const pages = new Set(structure.elements.filter(node => node.type === 'page').map(node => node.id));
-      this.localPageSelection.set(new Set([...selection].filter(id => pages.has(id))));
+      const pages = new Set(structure.elements.map(node => node.id));
+      this.localSelection.set(new Set([...selection].filter(id => pages.has(id))));
     }
     this.pendingFocusId = undefined;
     this.elements.set(structure.elements);
+    this.labelRevision.update(value => value + 1);
     this.dirty.set(false);
     this.dirtyChanged.emit(false);
   }
@@ -279,8 +324,8 @@ export class BatchStructureView {
     return confidenceRowClass(object?.percentage, object?.provenanceCounts);
   }
   protected selected(id: string): boolean {
-    if (this.elements().find(node => node.id === id)?.type === 'page') return this.selectedPageIds().has(id);
-    if (this.localPageSelection() !== null && this.selectedPageIds().size > 0) return false;
+    const local = this.localSelection();
+    if (local !== null) return local.has(id);
     const object = this.objectById().get(id.replace(/^uuid:/, ''));
     return object !== undefined && this.selectedIds().has(object.uuid);
   }
@@ -288,15 +333,19 @@ export class BatchStructureView {
     if (this.busy() || this.saving() || this.loading()) return;
     const toggle = !!(event?.ctrlKey || event?.metaKey);
     const range = !!event?.shiftKey;
-    if (element.type === 'page') {
-      const current = this.selectedPageIds();
+    {
+      const current = this.localSelection() ?? new Set(this.elements().filter(node => {
+        const object = this.objectById().get(node.id.replace(/^uuid:/, ''));
+        return object && this.selectedIds().has(object.uuid);
+      }).map(node => node.id));
+      const peers = new Set(this.elements().filter(node => node.type === element.type).map(node => node.id));
       let next = new Set<string>();
       if (range) {
-        const pages = this.rows().filter(row => row.element.type === 'page').map(row => row.element.id);
+        const pages = this.rows().filter(row => row.element.type === element.type).map(row => row.element.id);
         const anchor = this.selectionAnchor ?? pages.find(id => current.has(id)) ?? element.id;
         const from = pages.indexOf(anchor);
         const to = pages.indexOf(element.id);
-        next = toggle ? new Set(current) : new Set();
+        next = toggle ? new Set([...current].filter(id => peers.has(id))) : new Set();
         if (from >= 0 && to >= 0) {
           pages.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(id => next.add(id));
         } else next.add(element.id);
@@ -304,19 +353,19 @@ export class BatchStructureView {
         window.getSelection()?.removeAllRanges();
         if (this.selectionAnchor === null) this.selectionAnchor = anchor;
       } else if (toggle) {
-        next = new Set(current);
+        next = new Set([...current].filter(id => peers.has(id)));
         if (next.has(element.id)) next.delete(element.id); else next.add(element.id);
         this.selectionAnchor = element.id;
       } else {
         next.add(element.id);
         this.selectionAnchor = element.id;
       }
-      this.localPageSelection.set(next);
-      if (toggle || range) return;
-    } else {
-      if (toggle || range) return;
-      this.localPageSelection.set(null);
-      this.selectionAnchor = null;
+      this.localSelection.set(next);
+      if (toggle || range) {
+        if (!this.dirty()) this.objectsSelected.emit(this.allRows().filter(row => next.has(row.element.id)).map(row =>
+          this.objectById().get(row.element.id.replace(/^uuid:/, '')) ?? { uuid: row.element.id, model: row.element.type }));
+        return;
+      }
     }
     if (this.dirty()) return;
     this.objectSelected.emit(this.objectById().get(element.id.replace(/^uuid:/, ''))
