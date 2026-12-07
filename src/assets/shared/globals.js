@@ -1,5 +1,5 @@
 var METACHECK_GLOBAL = {
-  apiUrl: '/metacheck',
+  apiUrl: '/api',
   // Installation-specific icon colors (#RGB or #RRGGBB). Omitted values use the defaults.
   confidenceColors: {
     none: '#444746',

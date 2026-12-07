@@ -1,6 +1,6 @@
 {
-  "/metacheck": {
-    "target": "http://localhost:8080",
+  "/api": {
+    "target": "https://metacheck.inovatika.dev",
     "secure": false,
     "logLevel": "debug",
     "changeOrigin": true
