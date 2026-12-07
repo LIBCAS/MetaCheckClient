@@ -1,0 +1,33 @@
+<h2 mat-dialog-title>{{ ('batchStructure.edit.' + data.mode) | translate }}</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content>
+    @if ((data.selectionCount ?? 0) > 1) { <p>{{ 'batchStructure.selectedForMove' | translate: { count: data.selectionCount } }}</p> }
+    <p>{{ modelKey(data.node.type) | translate }}: {{ data.node.id }}</p>
+    @if (data.mode === 'add') {
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'batchStructure.edit.model' | translate }}</mat-label>
+        <mat-select formControlName="type" required>
+          @for (type of data.types; track type) { <mat-option [value]="type">{{ modelKey(type) | translate }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'batchStructure.edit.title' | translate }}</mat-label>
+        <input matInput formControlName="title" required />
+        @if (form.controls.title.invalid) { <mat-error>{{ 'batchStructure.edit.requiredTitle' | translate }}</mat-error> }
+      </mat-form-field>
+    } @else if (data.mode === 'move') {
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'batchStructure.edit.parent' | translate }}</mat-label>
+        <mat-select formControlName="parentId" required>
+          @for (parent of data.parents; track parent.node.id) {
+            <mat-option [value]="parent.node.id">{{ modelKey(parent.node.type) | translate }} — {{ parent.title || parent.node.id }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    } @else { <p>{{ 'batchStructure.edit.deleteHint' | translate }}</p> }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>{{ 'batchStructure.edit.cancel' | translate }}</button>
+    <button mat-flat-button type="submit" [disabled]="form.invalid">{{ 'batchStructure.edit.confirm' | translate }}</button>
+  </mat-dialog-actions>
+</form>

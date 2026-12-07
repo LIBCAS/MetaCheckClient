@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  DestroyRef,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -10,6 +11,9 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { FinishBatchDialog } from './finish-batch-dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import {MatButtonToggleModule} from '@angular/material/button-toggle';
@@ -23,11 +27,12 @@ import { finalize } from 'rxjs';
 import { AppStateService } from '../../services/app-state.service';
 import {
   Batch as BatchInfo,
-  ElementInfo,
   MetadataResponse,
+  SourceEvidence,
   MetacheckApiService,
   ObjectElementInfo,
   ObjectInfo,
+  apiErrorMessage,
 } from '../../services/metacheck-api.service';
 import { FormsModule } from '@angular/forms';
 import { MatChipsModule } from '@angular/material/chips';
@@ -36,20 +41,25 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ConfidenceHelp } from '../../dialogs/confidence-help/confidence-help';
 import {
   batchStateKey,
-  elementFieldKey,
   metadataValueKey,
   objectModelKey,
 } from '../../i18n/metacheck-translation-keys';
-import { confidenceRowClass, EDITED_CONFIDENCE, GENERATED_CONFIDENCE } from './confidence';
+import { confidenceRowClass } from './confidence';
+import { ModsMetadataRow, readModsMetadata, writeModsMetadata } from './mods-metadata';
+import { SourceImage } from './source-image';
+import { BatchStructureView } from './batch-structure';
 import { BulkPageEdit } from './bulk-page-edit';
+import { NdkEdit, NdkEditor } from './ndk-editor';
+import { NDK_DEFINITIONS } from './ndk-definitions.generated';
 
-type ObjectViewType = 'list' | 'images';
+type ObjectViewType = 'list' | 'images' | 'structure';
 
 @Component({
   selector: 'app-batch',
   imports: [
     FormsModule,
     MatButtonModule,
+    MatDialogModule,
     MatIconModule,
     MatButtonToggleModule,
     MatCardModule,
@@ -62,14 +72,20 @@ type ObjectViewType = 'list' | 'images';
     MatTooltipModule,
     ConfidenceHelp,
     BulkPageEdit,
+    BatchStructureView,
+    SourceImage,
+    NdkEditor,
     TranslatePipe
 ],
   templateUrl: './batch.html',
   styleUrl: './batch.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class Batch implements OnInit, OnDestroy {
   public readonly api = inject(MetacheckApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly appState = inject(AppStateService);
   private readonly route = inject(ActivatedRoute);
   private readonly translator = inject(TranslateService);
@@ -78,11 +94,27 @@ export class Batch implements OnInit, OnDestroy {
     minimumFractionDigits: 0,
   });
 
+  @ViewChild(BatchStructureView) private structureEditor?: BatchStructureView;
+  @ViewChild(BulkPageEdit) private bulkEditor?: BulkPageEdit;
+
+  protected readonly structureDirty = signal(false);
+  protected readonly structureSaving = signal(false);
+  protected readonly bulkDirty = signal(false);
+  protected readonly bulkSaving = signal(false);
+  protected readonly metadataRevision = signal(0);
+  protected readonly formDirty = computed(() => this.metadataDirty() || this.bulkDirty());
+  protected readonly anySaving = computed(() => this.finishing() || this.savingMetadata() || this.structureSaving() || this.bulkSaving());
+  protected readonly structurePending = computed(() => this.structureDirty() || this.structureSaving());
+  protected readonly objectsPanelLocked = computed(() => this.formDirty() || this.savingMetadata() || this.bulkSaving() || this.loadingObjects() || this.finishing());
+  protected readonly formPanelLocked = computed(() => this.structurePending() || this.loadingObjects() || this.finishing());
+  protected readonly pendingChanges = computed(() => this.formDirty() || this.structureDirty());
+
   @ViewChild('objectsScroll') private objectsScroll?: ElementRef<HTMLElement>;
 
   protected readonly displayedObjectColumns = [
     'model',
     'percentage',
+    'origin',
     'pageType',
     'pageNumber',
     'pageSide',
@@ -90,54 +122,10 @@ export class Batch implements OnInit, OnDestroy {
     'genre',
     'uuid',
   ];
-  protected readonly displayedMetadataColumns = ['field', 'editedValue', 'originalValue', 'percentage'];
-  protected readonly pageTypeOptions = [
-    '',
-    'Abstract',
-    'Advertisement',
-    'Appendix',
-    'BackCover',
-    'BackEndPaper',
-    'BackEndSheet',
-    'Bibliography',
-    'Blank',
-    'CalibrationTable',
-    'Cover',
-    'CustomInclude',
-    'Dedication',
-    'Edge',
-    'Errata',
-    'FlyLeaf',
-    'FragmentsOfBookbinding',
-    'FrontCover',
-    'FrontEndPaper',
-    'FrontEndSheet',
-    'FrontJacket',
-    'Frontispiece',
-    'Illustration',
-    'Impressum',
-    'Imprimatur',
-    'Index',
-    'Jacket',
-    'ListOfIllustrations',
-    'ListOfMaps',
-    'ListOfTables',
-    'Map',
-    'NormalPage',
-    'Obituary',
-    'Preface',
-    'SheetMusic',
-    'Spine',
-    'Table',
-    'TableOfContents',
-    'TitlePage'
-  ];
-  protected readonly sideOptions = [
-    '',
-    'left',
-    'right',
-    'single_page'
-  ];
+
+  private readonly ndkPageFields = NDK_DEFINITIONS.page[0].children ?? [];
+  protected readonly pageTypeOptions = this.ndkPageFields.find(field => field.id === 'page/pageType')?.options?.map(option => option.value) ?? [];
+  protected readonly sideOptions = this.ndkPageFields.find(field => field.id === 'page/position')?.options?.map(option => option.value) ?? [];
   protected readonly genreOptions = ['page', 'reprePage'] as const;
   protected readonly batchId = signal<number | null>(null);
   protected readonly objects = signal<readonly ObjectInfo[]>([]);
@@ -152,7 +140,12 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly imageObject = signal<ObjectInfo | null>(null);
   protected readonly imageUrl = signal<string | null>(null);
   protected readonly imagePinned = signal(false);
+  protected readonly sourceEvidence = signal<SourceEvidence | null>(null);
   protected readonly metadata = signal<MetadataResponse | null>(null);
+  protected readonly metadataRows = signal<readonly ModsMetadataRow[]>([]);
+  protected readonly metadataDraft = signal<string | null>(null);
+  protected readonly metadataFormValid = signal(true);
+  protected readonly structureRevision = signal(0);
   protected readonly loadingObjects = signal(false);
   protected readonly loadingImage = signal(false);
   protected readonly loadingMetadata = signal(false);
@@ -161,8 +154,14 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly metadataError = signal<string | null>(null);
   protected readonly metadataDirty = signal(false);
   protected readonly savingMetadata = signal(false);
+  protected readonly retrying = signal(false);
+  protected readonly finishing = signal(false);
+  private readonly confirmingFinish = signal(false);
+  protected readonly finishSucceeded = signal(false);
+  protected readonly canFinish = computed(() => this.metadataEditable() && !this.confirmingFinish() && !this.pendingChanges()
+    && !this.anySaving() && !this.loadingObjects() && !this.loadingMetadata());
   protected readonly batchStateKey = batchStateKey;
-  protected readonly elementFieldKey = elementFieldKey;
+
   protected readonly metadataValueKey = metadataValueKey;
   protected readonly objectModelKey = objectModelKey;
   protected readonly currentBatch = computed(() => {
@@ -176,6 +175,8 @@ export class Batch implements OnInit, OnDestroy {
     return currentBatch;
   });
   protected readonly currentBatchPathName = computed(() => this.pathName(this.currentBatch()?.path));
+  protected readonly metadataEditable = computed(() =>
+    !this.finishing() && (this.currentBatch()?.state === 'GENERATED' || this.currentBatch()?.state === 'EDITING'));
   protected readonly selectedObjectHasImage = computed(() => {
     const selectedObject = this.selectedObject();
 
@@ -202,18 +203,95 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   setViewType(type: ObjectViewType): void {
+    if (this.pendingChanges() || this.anySaving()) return;
     this.viewType = type;
   }
 
+  canLeave(): boolean { return !this.pendingChanges() && !this.anySaving(); }
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.canLeave()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+  protected canSavePending(): boolean {
+    if (this.anySaving()) return false;
+    if (this.structureDirty()) return this.metadataEditable() && !this.objectsPanelLocked();
+    if (this.bulkDirty()) return this.bulkEditor?.canSave() ?? false;
+    return this.metadataDirty() && this.metadataEditable() && this.metadataFormValid() && !this.loadingMetadata();
+  }
+  protected savePending(): void {
+    if (!this.canSavePending()) return;
+    if (this.structureDirty()) this.structureEditor?.save();
+    else if (this.bulkDirty()) this.bulkEditor?.save();
+    else this.saveMetadata();
+  }
+  protected refreshMetadata(): void {
+    if (this.anySaving() || this.structurePending() || this.loadingMetadata()) return;
+    if (this.isBulkPageSelection()) { this.bulkEditor?.reload(); return; }
+    const batchId = this.batchId();
+    const object = this.selectedObject();
+    if (batchId !== null && object) {
+      this.metadataError.set(null);
+      this.loadObjectMetadata(batchId, object.uuid);
+    }
+  }
+
+  protected retryBatch(): void {
+    const batch = this.currentBatch();
+    if (batch?.batchId == null || this.retrying() || (batch.state !== 'FAILED' && batch.state !== 'STOPPED')) return;
+    this.retrying.set(true);
+    this.error.set(null);
+    this.api.restartBatch(batch.batchId).pipe(finalize(() => this.retrying.set(false))).subscribe({
+      next: updated => { this.appState.setCurrentBatch(updated); },
+      error: (error: unknown) => this.error.set(this.describeError(error)),
+    });
+  }
+
+  protected finishBatch(): void {
+    const batchId = this.currentBatch()?.batchId;
+    if (batchId == null || !this.canFinish()) return;
+    this.confirmingFinish.set(true);
+    this.dialog.open<FinishBatchDialog, void, boolean>(FinishBatchDialog, {
+      width: '520px', maxWidth: '95vw', role: 'alertdialog',
+      ariaLabelledBy: 'finish-batch-title', ariaDescribedBy: 'finish-batch-description',
+      autoFocus: '.cancel-finish',
+    }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(confirmed => {
+      this.confirmingFinish.set(false);
+      if (confirmed === true && this.currentBatch()?.batchId === batchId && this.canFinish()) this.submitFinish();
+    });
+  }
+
+  private submitFinish(): void {
+    const batch = this.currentBatch();
+    if (batch?.batchId == null || !this.canFinish()) return;
+    this.finishing.set(true);
+    this.finishSucceeded.set(false);
+    this.error.set(null);
+    this.api.finishBatch(batch.batchId).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.finishing.set(false))).subscribe({
+      next: () => {
+        this.appState.setCurrentBatch({ ...batch, state: 'EDITED' });
+        this.finishSucceeded.set(true);
+        this.structureRevision.update(value => value + 1);
+      },
+      error: (error: unknown) => this.error.set(apiErrorMessage(error) ?? this.translator.instant('batchFinish.error')),
+    });
+  }
+
   protected refreshObjects(): void {
+    if (this.anySaving()) return;
+    if (this.structureDirty()) { this.structureEditor?.refresh(); return; }
+    if (this.formDirty()) { this.refreshMetadata(); return; }
+    this.structureRevision.update(value => value + 1);
     const batchId = this.batchId();
 
     if (batchId !== null) {
+      this.loadBatchInfo(batchId);
       this.loadObjects(batchId);
     }
   }
 
   protected selectObject(object: ObjectInfo, event?: Event): void {
+    if (this.objectsPanelLocked() || this.structurePending()) return;
     const batchId = this.batchId();
 
     if (batchId === null) {
@@ -260,8 +338,10 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   private activateObject(batchId: number, object: ObjectInfo): void {
+    this.sourceEvidence.set(null);
     this.selectedObject.set(object);
     this.metadata.set(null);
+    this.metadataRows.set([]);
     this.metadataDirty.set(false);
     this.metadataError.set(null);
 
@@ -270,6 +350,16 @@ export class Batch implements OnInit, OnDestroy {
     }
 
     this.loadObjectMetadata(batchId, object.uuid);
+  }
+
+  protected showSource(source: SourceEvidence): void {
+    const batchId = this.batchId();
+    if (batchId === null) return;
+    const page = this.objects().find(object => object.uuid.replace(/^uuid:/, '') === source.pageId)
+      ?? { uuid: source.pageId, model: 'page' };
+    this.imagePinned.set(false);
+    this.showObjectImage(batchId, page);
+    this.sourceEvidence.set(source);
   }
 
   protected toggleImagePin(): void {
@@ -298,6 +388,11 @@ export class Batch implements OnInit, OnDestroy {
     return this.selectedObjectIds().has(object.uuid);
   }
 
+  protected refreshAfterStructureSave(): void {
+    const batchId = this.batchId();
+    if (batchId !== null) { this.loadBatchInfo(batchId); this.loadObjects(batchId); }
+  }
+
   protected refreshAfterBulkSave(): void {
     const batchId = this.batchId();
     if (batchId !== null) {
@@ -305,71 +400,23 @@ export class Batch implements OnInit, OnDestroy {
     }
   }
 
-  protected confidenceRowClass(percentage: number | null | undefined): string | null {
-    return confidenceRowClass(percentage);
+  protected confidenceRowClass(percentage: number | null | undefined, counts?: ObjectInfo['provenanceCounts']): string {
+    return confidenceRowClass(percentage, counts);
   }
 
   protected hasConfidenceRowClass(
     percentage: string | number | null | undefined,
     className: string,
+    counts?: ObjectInfo['provenanceCounts'],
   ): boolean {
-    return this.confidenceRowClass(this.parsePercentage(percentage)) === className;
+    return this.confidenceRowClass(this.parsePercentage(percentage), counts) === className;
   }
 
-  protected hasMetadataConfidenceRowClass(element: ElementInfo, className: string): boolean {
-    return this.metadataConfidenceRowClass(element) === className;
-  }
-
-  protected metadataConfidenceRowClass(element: ElementInfo): string | null {
-    if (element.edited) {
-      return this.confidenceRowClass(EDITED_CONFIDENCE);
-    }
-
-    const percentage = this.parsePercentage(element.percentage);
-
-    if (percentage === null && this.hasValue(element.originalValue)) {
-      return this.confidenceRowClass(GENERATED_CONFIDENCE);
-    }
-
-    return this.confidenceRowClass(percentage);
-  }
-
-  protected updateEditedValue(element: ElementInfo, value: string): void {
-    if (value.length === 0) {
-      this.setNullEditedValue(element);
-      return;
-    }
-
-    const metadata = this.metadata();
-
-    if (metadata === null || (element.edited && element.editedValue === value)) {
-      return;
-    }
-
-    element.edited = true;
-    element.editedValue = value;
-    this.markMetadataDirty(metadata);
-  }
-
-  protected setNullEditedValue(element: ElementInfo): void {
-    const metadata = this.metadata();
-
-    if (metadata === null || (element.edited && element.editedValue === null)) {
-      return;
-    }
-
-    element.edited = true;
-    element.editedValue = null;
-    this.markMetadataDirty(metadata);
-  }
-
-  protected isNullEditedValue(element: ElementInfo): boolean {
-    return element.edited && element.editedValue === null;
-  }
-
-  private markMetadataDirty(metadata: MetadataResponse): void {
-    this.metadata.set({ ...metadata });
-    this.metadataDirty.set(true);
+  protected updateNdkMetadata(edit: NdkEdit): void {
+    if (edit.dirty) this.sourceEvidence.set(null);
+    this.metadataDraft.set(edit.mods);
+    this.metadataDirty.set(edit.dirty);
+    this.metadataFormValid.set(edit.valid);
     this.metadataError.set(null);
   }
 
@@ -383,11 +430,28 @@ export class Batch implements OnInit, OnDestroy {
       selectedObject === null ||
       metadata === null ||
       !this.metadataDirty() ||
+      !this.metadataEditable() ||
+      !this.metadataFormValid() ||
+      this.formPanelLocked() ||
+      this.loadingMetadata() ||
       this.savingMetadata()
     ) {
       return;
     }
 
+    if (this.metadataRows().some(row => row.edited && row.field === 'pageIndex'
+        && row.editedValue !== null && (!/^\d+$/.test(row.editedValue ?? '') || Number(row.editedValue) < 1))) {
+      this.metadataError.set(this.translator.instant('batchDetail.error.invalidPageIndex'));
+      return;
+    }
+
+    let mods: string;
+    try {
+      mods = this.metadataDraft() ?? writeModsMetadata(metadata.mods, this.metadataRows());
+    } catch (error: unknown) {
+      this.metadataError.set(error instanceof Error ? error.message : this.describeError(error));
+      return;
+    }
     this.savingMetadata.set(true);
     this.metadataError.set(null);
 
@@ -395,7 +459,7 @@ export class Batch implements OnInit, OnDestroy {
       .updateObjectMetadata({
         batchId,
         pid: selectedObject.uuid,
-        metadata,
+        metadata: { uuid: metadata.uuid, model: metadata.model, mods },
       })
       .pipe(finalize(() => this.savingMetadata.set(false)))
       .subscribe({
@@ -404,7 +468,7 @@ export class Batch implements OnInit, OnDestroy {
             return;
           }
 
-          this.metadata.set(updatedMetadata);
+          this.setMetadata(updatedMetadata);
           this.metadataDirty.set(false);
           this.refreshObjectsAfterMetadataSave(batchId, selectedObject.uuid);
         },
@@ -414,26 +478,6 @@ export class Batch implements OnInit, OnDestroy {
           }
         },
       });
-  }
-
-  protected metadataEditOptions(element: ElementInfo): readonly string[] | null {
-    if (element.field === 'pageType') {
-      return this.withCurrentValue(this.pageTypeOptions, element.editedValue);
-    }
-
-    if (element.field === 'side') {
-      return this.withCurrentValue(this.sideOptions, element.editedValue);
-    }
-
-    if (element.field === 'genre') {
-      return this.withCurrentValue(this.genreOptions, element.editedValue);
-    }
-
-    return null;
-  }
-
-  protected editedValue(element: ElementInfo): string {
-    return element.editedValue ?? '';
   }
 
   protected formatConfidence(percentage: string | number | null | undefined): string {
@@ -469,15 +513,25 @@ export class Batch implements OnInit, OnDestroy {
     object: ObjectInfo,
     field: ObjectElementInfo['field'],
   ): string {
-    return metadataValueKey(field, this.objectElementValue(object, field));
+    const value = this.objectElementValue(object, field);
+    if (typeof value === 'string') {
+      const code = value ? value[0].toLowerCase() + value.slice(1) : value;
+      if (field === 'pageType' && this.pageTypeOptions.includes(code)) return `proarc.pageType.${code}`;
+      if (field === 'side' && this.sideOptions.includes(value)) return `proarc.page.positions.${value}`;
+    }
+    return metadataValueKey(field, value);
+  }
+
+  protected thumbnailPageTypeLabel(label: string, object: ObjectInfo): string {
+    const value = this.objectElementValue(object, 'pageType');
+    if (typeof value !== 'string' || !value) return label;
+    const code = value[0].toLowerCase() + value.slice(1);
+    const suffix = ' (' + code + ')';
+    return label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
   }
 
   protected isRepresentativePage(object: ObjectInfo): boolean {
     return this.objectElementValue(object, 'genre') === 'reprePage';
-  }
-
-  protected metadataElementValueKey(element: ElementInfo, value: string | null | undefined): string {
-    return metadataValueKey(element.field, value);
   }
 
   private loadObjects(batchId: number): void {
@@ -501,10 +555,6 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   private loadBatchInfo(batchId: number): void {
-    if (this.currentBatch()?.batchId === batchId) {
-      return;
-    }
-
     this.api.listBatches({ batchId, size: 1 }).subscribe({
       next: (response) => {
         const batch = response.data.find((item) => item.batchId === batchId);
@@ -627,7 +677,7 @@ export class Batch implements OnInit, OnDestroy {
       .subscribe({
         next: (metadata) => {
           if (this.selectedObject()?.uuid === pid) {
-            this.metadata.set(metadata);
+            this.setMetadata(metadata);
             this.metadataDirty.set(false);
           }
         },
@@ -646,10 +696,12 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   private clearActiveObject(): void {
+    this.sourceEvidence.set(null);
     this.selectedObject.set(null);
     this.imageObject.set(null);
     this.imagePinned.set(false);
     this.metadata.set(null);
+    this.metadataRows.set([]);
     this.metadataDirty.set(false);
     this.savingMetadata.set(false);
     this.imageError.set(null);
@@ -660,6 +712,7 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   private showObjectImage(batchId: number, object: ObjectInfo): void {
+    this.sourceEvidence.set(null);
     this.imageObject.set(this.isPageObject(object) ? object : null);
     this.imageError.set(null);
     this.loadingImage.set(false);
@@ -680,6 +733,8 @@ export class Batch implements OnInit, OnDestroy {
   }
 
   private describeError(error: unknown): string {
+    const message = apiErrorMessage(error);
+    if (message) return message;
     if (error instanceof HttpErrorResponse) {
       if (typeof error.error === 'string' && error.error.trim()) {
         return error.error;
@@ -706,11 +761,34 @@ export class Batch implements OnInit, OnDestroy {
     }
 
     const percentage = Number(value);
-    return Number.isFinite(percentage) ? percentage : null;
+    return Number.isFinite(percentage) && percentage >= 0 && percentage <= 1 ? percentage : null;
   }
 
-  private hasValue(value: string | null | undefined): boolean {
-    return value !== null && value !== undefined && value.trim() !== '';
+  protected formatObjectConfidence(object: ObjectInfo | null): string {
+    if (!object) return '-';
+    if (this.parsePercentage(object.percentage) !== null) return this.formatConfidence(object.percentage);
+    const actions = Object.entries(object.provenanceCounts ?? {}).filter(([, count]) => (count ?? 0) > 0);
+    const action = actions.length === 1 ? actions[0][0] : actions.length > 1 ? 'mixed' : 'unknown';
+    return this.translator.instant(`batchDetail.provenance.${action}`);
+  }
+
+  protected objectProvenanceSummary(object: ObjectInfo | null): string {
+    const actions = Object.entries(object?.provenanceCounts ?? {}).filter(([, count]) => (count ?? 0) > 0);
+    if (actions.length === 0) return this.translator.instant('batchDetail.provenance.unknown');
+    return actions.map(([action, count]) => `${this.translator.instant(`batchDetail.provenance.${action}`)}: ${count}`).join(', ');
+  }
+
+  private setMetadata(metadata: MetadataResponse): void {
+    this.metadataRevision.update(value => value + 1);
+    this.metadataDraft.set(null);
+    this.metadataFormValid.set(true);
+    this.metadata.set(metadata);
+    try {
+      this.metadataRows.set(readModsMetadata(metadata.mods, metadata.model));
+    } catch (error: unknown) {
+      this.metadataRows.set([]);
+      this.metadataError.set(error instanceof Error ? error.message : this.describeError(error));
+    }
   }
 
   private pathName(path: BatchInfo['path']): string {
@@ -721,16 +799,6 @@ export class Batch implements OnInit, OnDestroy {
     }
 
     return normalizedPath.split(/[\\/]/).pop() || normalizedPath;
-  }
-
-  private withCurrentValue(options: readonly string[], value: string | null | undefined): readonly string[] {
-    const currentValue = value?.trim();
-
-    if (!currentValue || options.includes(currentValue)) {
-      return options;
-    }
-
-    return [currentValue, ...options];
   }
 
   private captureObjectsScroll(): { left: number; top: number } {

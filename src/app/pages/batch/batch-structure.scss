@@ -1,0 +1,24 @@
+:host { display: block; height: 100%; overflow: auto; }
+section { padding: .5rem; }
+ol { list-style: none; padding: 0; margin: 0; }
+li { display: flex; align-items: flex-start; margin-block: .2rem; }
+button { font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; background: transparent; border-radius: .25rem; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.expander, .expander-space { display: inline-flex; flex: 0 0 2rem; width: 2rem; min-height: 2rem; align-items: center; justify-content: center; }
+.object { display: flex; flex: 1; min-width: 10rem; flex-direction: column; align-items: flex-start; text-align: start; padding: .4rem; gap: .15rem; }
+.object:hover, .selected { background: var(--mat-sys-surface-container-high, #e8edf2); }
+.selected { border-color: currentColor; }
+.model { font-weight: 600; }
+.uuid { font-size: .75rem; overflow-wrap: anywhere; }
+
+.drop-target { outline: 2px dashed var(--mat-sys-primary, #1565c0); outline-offset: -2px; }
+.node-actions { flex: 0 0 auto; }
+.node-title { overflow-wrap: anywhere; }
+button:disabled { cursor: default; }
+
+.tree-edit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.drag-help { margin: .25rem 0 .75rem; }
+.object { position: relative; }
+.drag-grip { position: absolute; inset-inline-end: .25rem; top: .25rem; opacity: .7; font-size: 18px; width: 18px; height: 18px; cursor: grab; }
+.drop-before { box-shadow: 0 -3px var(--mat-sys-primary, #1565c0); }
+.drop-after { box-shadow: 0 3px var(--mat-sys-primary, #1565c0); }

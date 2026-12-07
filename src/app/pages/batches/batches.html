@@ -103,6 +103,9 @@
           <td mat-cell *matCellDef="let batch">
             <mat-chip-set [attr.aria-label]="'batches.a11y.batchState' | translate">
               <mat-chip [class]="'app-' + batch.state">{{ batchStateKey(batch.state) | translate }}</mat-chip>
+                @if (batch.processingStep && batch.state !== 'GENERATED' && batch.state !== 'EDITING' && batch.state !== 'EDITED') {
+                  <mat-chip [class]="'app-processing-step-' + batch.processingStep">{{ ('batchRetry.step.' + batch.processingStep) | translate }}</mat-chip>
+                }
             </mat-chip-set>
           </td>
         </ng-container>
@@ -148,9 +151,9 @@
               <button matIconButton type="button" [attr.aria-label]="'batches.actions.showLog' | translate" [matTooltip]="batch.log || ('common.empty' | translate)" (click)="showLog($event, batch)">
                 <mat-icon aria-hidden="true">info</mat-icon>
               </button>
-              @if (batch.state === 'GENERATED' || batch.state === 'STOPPED') {
-                <button matIconButton type="button" [attr.aria-label]="'batches.actions.restartBatch' | translate" (click)="restartBatch(batch.batchId!)">
-                  <mat-icon [title]="'batches.actions.restartBatch' | translate">replay</mat-icon>
+              @if (batch.state === 'FAILED' || batch.state === 'STOPPED') {
+                <button matIconButton type="button" [attr.aria-label]="'batchRetry.action' | translate" [disabled]="loading()" [matTooltip]="'batchRetry.resumeHint' | translate" (click)="$event.stopPropagation(); restartBatch(batch.batchId!)" (keydown)="$event.stopPropagation()">
+                  <mat-icon [title]="'batchRetry.action' | translate">replay</mat-icon>
                 </button>
               }
               @if (batch.state === 'PLANNED' || batch.state === 'GENERATING') {

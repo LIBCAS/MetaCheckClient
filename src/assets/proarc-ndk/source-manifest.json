@@ -1,0 +1,19 @@
+{
+  "source": "ProArc/proarc-client",
+  "files": {
+    "assets/templates/rda/NdkMonographVolume.rda.template.json6": "2e00361226c6878c39c5e468231e53466270a5f795162a43fd48afe22f0920cf",
+    "assets/templates/aacr/NdkMonographVolume.aacr.template.json6": "34512c75c1302a65a5979df15d10b7ec3d9d5ac4c6e83444cae5abc39f861daf",
+    "app/editors/editor-page/editor-page.component.html": "63b562542a8daff5eb22073baa1ac0e4cfab95fd87ba74f7b89d84c94ee7b1d1",
+    "app/editors/editor-page/editor-page.component.ts": "5cdac5577a81787a52668209111276449fc087ee1d6a5873965c507b871d6e23",
+    "app/model/page.model.ts": "430d2efefb888db56a5b60dd3a0e80eb0780e928a1fc3c1bfbdbbdd422133953",
+    "assets/i18n/cs.json": "d955566c8566c01cee69cd3599271f55525ec6f6c8a375ea5ca371b764986afb",
+    "assets/i18n/en.json": "36480da06989219b159a0290c2ac43f914ed5e877352a1d731ea9fac94daba78"
+  },
+  "selectorCorrections": [
+    "Template /value selectors bind XML text, not a value element.",
+    "Nested subject/name and relatedItem selectors are resolved within their actual parent occurrence.",
+    "note/@xlink binds xlink:href, according to the ProArc model key.",
+    "part/part binds part/text; unused relatedItem/part/note alias is excluded, as in the ProArc part editor.",
+    "Language and role code attributes come from the corresponding ProArc models."
+  ]
+}

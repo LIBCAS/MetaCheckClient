@@ -1,0 +1,7 @@
+<div class="source-image">
+  <img [src]="src()" [alt]="alt()" (load)="imageLoaded()" />
+  @if (box(); as box) {
+    <div class="source-region" role="img" [attr.aria-label]="'sourceEvidence.region' | translate"
+      [style.left.%]="box.x" [style.top.%]="box.y" [style.width.%]="box.width" [style.height.%]="box.height"></div>
+  }
+</div>

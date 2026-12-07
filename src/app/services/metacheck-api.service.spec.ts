@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
-import { METACHECK_API_BASE_URL, MetacheckApiService } from './metacheck-api.service';
+import { METACHECK_API_BASE_URL, MetacheckApiService, apiErrorMessage } from './metacheck-api.service';
+import { HttpErrorResponse } from '@angular/common/http';
 
 describe('MetacheckApiService', () => {
   let service: MetacheckApiService;
@@ -24,6 +25,32 @@ describe('MetacheckApiService', () => {
 
   afterEach(() => {
     http.verify();
+  });
+
+  it('finishes a batch using the existing form endpoint', () => {
+    service.finishBatch(42).subscribe();
+    const request = http.expectOne('/api/rest/v1/object');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('Content-Type')).toContain('application/x-www-form-urlencoded');
+    expect(request.request.body.get('batchId')).toBe('42');
+    request.flush({ message: 'Batch was marked as done.' });
+  });
+
+  it('updates hierarchy with JSON including revision and a new logical node', () => {
+    const structure = { revision: 'r1', elements: [{ id: 'new', type: 'chapter', parent_id: 'root', title: 'Chapter' }] };
+    service.updateBatchStructure(42, structure).subscribe();
+    const request = http.expectOne('/api/rest/v1/batch/42/structure');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(structure);
+    request.flush(structure);
+  });
+
+  it('loads the hierarchy of the requested batch', () => {
+    const structure = { elements: [{ id: 'root', type: 'title', parent_id: null }] };
+    service.getBatchStructure(42).subscribe(value => expect(value).toEqual(structure));
+    const request = http.expectOne('/api/rest/v1/batch/42/structure');
+    expect(request.request.method).toBe('GET');
+    request.flush(structure);
   });
 
   it('should request application info from the API base path', () => {
@@ -117,10 +144,7 @@ describe('MetacheckApiService', () => {
         metadata: {
           uuid: '6d848d9c-0879-4f84-86db-9f49ea07fb99',
           model: 'page',
-          elementsInfoResponse: [
-            { field: 'title', edited: true, editedValue: 'Updated title' },
-            { field: 'subTitle', edited: true, editedValue: null },
-          ],
+          mods: '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo><title>Updated title</title></titleInfo></mods>',
         },
       })
       .subscribe();
@@ -130,9 +154,10 @@ describe('MetacheckApiService', () => {
     expect(request.request.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
     expect(request.request.body.get('batchId')).toBe('7');
     expect(request.request.body.get('pid')).toBe('6d848d9c-0879-4f84-86db-9f49ea07fb99');
-    expect(request.request.body.get('metadata')).toContain('"editedValue":"Updated title"');
-    expect(request.request.body.get('metadata')).toContain('"edited":true,"editedValue":null');
-    request.flush({ uuid: '6d848d9c-0879-4f84-86db-9f49ea07fb99', model: 'page', elementsInfoResponse: [] });
+    const metadata = JSON.parse(request.request.body.get('metadata'));
+    expect(metadata.mods).toContain('<title>Updated title</title>');
+    expect(metadata.elementsInfoResponse).toBeUndefined();
+    request.flush({ uuid: '6d848d9c-0879-4f84-86db-9f49ea07fb99', model: 'page', mods: metadata.mods });
   });
 
   it('should serialize bulk metadata updates as one form request', () => {
@@ -143,8 +168,6 @@ describe('MetacheckApiService', () => {
           {
             pid: '11111111-1111-1111-1111-111111111111',
             metadata: {
-              uuid: '11111111-1111-1111-1111-111111111111',
-              model: 'page',
               elementsInfoResponse: [
                 { field: 'pageNumber', edited: true, editedValue: '10' },
               ],
@@ -153,8 +176,6 @@ describe('MetacheckApiService', () => {
           {
             pid: '22222222-2222-2222-2222-222222222222',
             metadata: {
-              uuid: '22222222-2222-2222-2222-222222222222',
-              model: 'page',
               elementsInfoResponse: [
                 { field: 'pageNumber', edited: true, editedValue: '11' },
               ],
@@ -169,5 +190,29 @@ describe('MetacheckApiService', () => {
     expect(request.request.body.get('batchId')).toBe('7');
     expect(JSON.parse(request.request.body.get('updates'))).toHaveLength(2);
     request.flush([]);
+  });
+
+  it('sends a shared field value using repeated pid parameters without XML', () => {
+    service.updateObjectMetadataBulk({ batchId: 7, pids: ['first', 'second'], field: 'pageType', value: 'normalPage' }).subscribe();
+    const request = http.expectOne('/api/rest/v1/object/metadata/bulk');
+    expect(request.request.body.getAll('pid')).toEqual(['first', 'second']);
+    expect(request.request.body.get('field')).toBe('pageType');
+    expect(request.request.body.get('value')).toBe('normalPage');
+    expect(request.request.body.has('updates')).toBe(false);
+    expect(request.request.body.has('mods')).toBe(false);
+    request.flush([]);
+  });
+
+  it('reads complete MODS including provenance from the new metadata response', () => {
+    const mods = '<mods xmlns="http://www.loc.gov/mods/v3"><extension type="metakatProvenance"/></mods>';
+    let received: string | null = null;
+    service.getObjectMetadata(7, 'first').subscribe(response => received = response.mods);
+    http.expectOne(request => request.url === '/api/rest/v1/object/metadata').flush({ uuid: 'first', model: 'page', mods });
+    expect(received).toBe(mods);
+  });
+
+  it('extracts structured API errors', () => {
+    expect(apiErrorMessage(new HttpErrorResponse({ status: 400, error: { code: 'BAD_REQUEST', message: 'Neplatný MODS' } })))
+      .toBe('Neplatný MODS');
   });
 });

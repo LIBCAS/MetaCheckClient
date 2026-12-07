@@ -99,6 +99,7 @@ ul {
 
 .app-oa-y {
   overflow-y: auto !important;
+  overscroll-behavior-y: contain;
 }
 
 .app-oa-x {

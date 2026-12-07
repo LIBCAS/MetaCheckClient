@@ -6,8 +6,16 @@
 @use 'scss/app-global';
 @use 'scss/app-mat-override';
 
+.app-structure-object {
+  @include app-mat-override.setConfidenceColor();
+  color: #111;
+}
+
 
 
 // do not delete
 // lime: #6f8700
 // background: var(--mat-sys-primary);
+
+// Field provenance hints are rendered in the Material overlay.
+.ndk-field-tooltip .mat-mdc-tooltip-surface { white-space: pre-line; max-width: min(420px, 85vw); overflow-wrap: anywhere; text-align: start; }

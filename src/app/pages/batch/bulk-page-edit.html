@@ -5,7 +5,7 @@
       <span class="app-pipe"></span>
       <strong>{{ 'batchDetail.bulk.selectedCount' | translate: { count: pages().length } }}</strong>
     </div>
-    <button mat-icon-button type="button" [disabled]="saving()" [attr.aria-label]="'common.refresh' | translate" [title]="'common.refresh' | translate" (click)="reset()">
+    <button mat-icon-button type="button" [disabled]="saving()" [attr.aria-label]="'common.refresh' | translate" [title]="'common.refresh' | translate" (click)="reload()">
       <mat-icon>sync</mat-icon>
     </button>
     <button mat-icon-button type="button" [disabled]="!canSave()" [attr.aria-label]="'batchDetail.actions.saveBulkMetadata' | translate" [title]="'batchDetail.actions.saveBulkMetadata' | translate" (click)="save()">
@@ -27,7 +27,7 @@
         <mat-option value="">{{ 'batchDetail.bulk.noChange' | translate }}</mat-option>
         @for (pageType of pageTypeOptions(); track pageType) {
           @if (pageType) {
-            <mat-option [value]="pageType">{{ ('metadata.value.pageType.' + pageType) | translate }}</mat-option>
+            <mat-option [value]="pageType">{{ ('proarc.pageType.' + pageType) | translate }}</mat-option>
           }
         }
       </mat-select>
@@ -35,7 +35,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>{{ 'batchDetail.bulk.indexFrom' | translate }}</mat-label>
-      <input matInput type="number" min="0" step="1" formControlName="pageIndex" />
+      <input matInput type="number" min="1" step="1" formControlName="pageIndex" />
     </mat-form-field>
 
     <fieldset class="numbering-fields">
@@ -76,7 +76,7 @@
         <mat-option value="">{{ 'batchDetail.bulk.noChange' | translate }}</mat-option>
         @for (side of sideOptions(); track side) {
           @if (side) {
-            <mat-option [value]="side">{{ ('metadata.value.side.' + side) | translate }}</mat-option>
+            <mat-option [value]="side">{{ ('proarc.page.positions.' + side) | translate }}</mat-option>
           }
         }
         <mat-option value="ALTERNATE_LEFT_RIGHT">{{ 'batchDetail.bulk.alternateLeftRight' | translate }}</mat-option>

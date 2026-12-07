@@ -45,6 +45,15 @@ $states: (
   FAILED: #D32F2F,
 );
 
+$processing-steps: (
+  PREPARING: #455a64,
+  UPLOADING: #1565c0,
+  WAITING: #8d5a00,
+  DOWNLOADING: #006778,
+  IMPORTING: #6a1b9a,
+  COMPLETED: #256a35
+);
+
 $confidences: (
   app-confidence-none: #fff,
   app-confidence-zero: #6fa8dc,
@@ -53,6 +62,20 @@ $confidences: (
   app-confidence-high: #7edfa1,
   app-confidence-perfect: #b0b8c1
 );
+
+$confidence-icons: (
+  app-confidence-zero: #1565c0,
+  app-confidence-low: #d32f2f,
+  app-confidence-medium: #a87900,
+  app-confidence-high: #008a36,
+  app-confidence-perfect: #54616f
+);
+
+@each $confidence, $color in $confidence-icons {
+  .app-confidence-icon.#{$confidence} {
+    color: $color;
+  }
+}
 
 @mixin setCheckBoxDensity($val: null) {
   @if ($val != null) {
@@ -102,6 +125,18 @@ $confidences: (
 @mixin setStateColor() {
   @each $state, $color in $states {
     .app-#{$state} {
+      @include mat.chips-overrides((
+        outline-color: rgba($color, .3),
+        label-text-color: $color,
+        elevated-container-color: rgba($color, .1)
+      ));
+    }
+  }
+}
+
+@mixin setProcessingStepColor() {
+  @each $step, $color in $processing-steps {
+    .app-processing-step-#{$step} {
       @include mat.chips-overrides((
         outline-color: rgba($color, .3),
         label-text-color: $color,
@@ -325,6 +360,7 @@ $confidences: (
     elevated-container-color: rgba(#616161, .1)
   ));
   @include setStateColor();
+  @include setProcessingStepColor();
   .mat-mdc-table {
     @include mat.chips-overrides((
       container-height: var(--app-chip-table-height),

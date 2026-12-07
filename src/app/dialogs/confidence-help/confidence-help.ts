@@ -10,7 +10,7 @@ const CONFIDENCE_LEVELS = [
   { id: 'low', className: 'confidence-low' },
   { id: 'medium', className: 'confidence-medium' },
   { id: 'high', className: 'confidence-high' },
-  { id: 'generated', className: 'confidence-generated' },
+  { id: 'imported', className: 'confidence-generated' },
   { id: 'edited', className: 'confidence-edited' },
 ] as const;
 

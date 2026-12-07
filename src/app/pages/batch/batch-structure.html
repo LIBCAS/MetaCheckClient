@@ -1,0 +1,67 @@
+<section [attr.aria-label]="'batchStructure.title' | translate" [attr.aria-busy]="loading() || saving()">
+  <div class="tree-edit-toolbar">
+    @if (selectedPagesForMove().length > 1) { <span role="status">{{ 'batchStructure.selectedForMove' | translate: { count: selectedPagesForMove().length } }}</span> }
+    @if (dirty()) { <strong role="status">{{ 'pendingChanges.tree' | translate }}</strong> }
+    @if (editable()) {
+      <button mat-button type="button" class="refresh-structure" [disabled]="saving() || loading()" (click)="refresh()">{{ 'common.refresh' | translate }}</button>
+      <button mat-flat-button type="button" class="save-structure" [disabled]="!dirty() || !canEdit()" (click)="save()">{{ 'pendingChanges.save' | translate }}</button>
+    }
+  </div>
+  @if (saving()) { <p role="status">{{ 'batchStructure.edit.saving' | translate }}</p> }
+  @if (busy() && editable()) { <p>{{ 'batchStructure.edit.finishMetadata' | translate }}</p> }
+  @if (errorDetail() && !failed()) {
+    <p role="alert">{{ errorDetail() }}</p>
+    <button type="button" (click)="retry()" [disabled]="saving()">{{ 'common.refresh' | translate }}</button>
+  }
+  @if (loading()) {
+    <p role="status">{{ 'batchStructure.loading' | translate }}</p>
+  } @else if (failed()) {
+    <div role="alert">
+      <p>{{ 'batchStructure.error' | translate }}</p>
+      @if (errorDetail()) { <p>{{ errorDetail() }}</p> }
+      <button type="button" (click)="retry()">{{ 'common.refresh' | translate }}</button>
+    </div>
+  } @else if (rows().length === 0) {
+    <p>{{ 'batchStructure.empty' | translate }}</p>
+  } @else {
+    <ol>
+      @for (row of rows(); track row.element.id) {
+        <li [style.padding-inline-start.rem]="row.depth * 1.25" [attr.data-node-id]="row.element.id"
+          [class.drop-target]="dropTarget() === row.element.id && dropPosition() === 'inside'"
+          [class.drop-before]="dropTarget() === row.element.id && dropPosition() === 'before'"
+          [class.drop-after]="dropTarget() === row.element.id && dropPosition() === 'after'"
+          (dragover)="dragOver($event, row.element)" (dragleave)="dropTarget.set(null)" (drop)="drop($event, row.element)">
+          @if (row.hasChildren) {
+            <button type="button" class="expander" (click)="toggle(row.element.id)"
+              [attr.aria-expanded]="!collapsed().has(row.element.id)"
+              [attr.aria-label]="(collapsed().has(row.element.id) ? 'batchStructure.expand' : 'batchStructure.collapse') | translate: { id: row.element.id }">
+              <mat-icon aria-hidden="true">{{ collapsed().has(row.element.id) ? 'chevron_right' : 'expand_more' }}</mat-icon>
+            </button>
+          } @else { <span class="expander-space" aria-hidden="true"></span> }
+          <button type="button" class="object app-structure-object" [class]="confidenceClass(row.element.id)" [class.selected]="selected(row.element.id)"
+            [attr.aria-pressed]="selected(row.element.id)" (click)="select(row.element, $event)" [disabled]="saving()"
+            [draggable]="canEdit() && !!row.element.parent_id" (dragstart)="dragStart($event, row.element)" (dragend)="endDrag()">
+            @if (canEdit() && row.element.parent_id) { <mat-icon class="drag-grip" aria-hidden="true">drag_indicator</mat-icon> }
+            <span class="model">{{ modelKey(row.element.type) | translate }}</span>
+            @if (row.element.pageIndex != null) { <span>{{ 'metadata.field.pageIndex' | translate }}: {{ row.element.pageIndex }}</span> }
+            @if (nodeTitle(row.element.id); as title) { <span class="node-title">{{ title }}</span> }
+            <span class="uuid">{{ row.element.id }}</span>
+          </button>
+          @if (editable()) {
+            <button type="button" mat-icon-button class="node-actions" [matMenuTriggerFor]="actions" [disabled]="!canEdit()"
+              [attr.aria-label]="('batchStructure.edit.actions' | translate) + ': ' + (nodeTitle(row.element.id) || row.element.id)">
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #actions="matMenu">
+              <button mat-menu-item (click)="openAction('add', row.element)" [disabled]="!creatable(row.element).length"><mat-icon>add</mat-icon>{{ 'batchStructure.edit.add' | translate }}</button>
+              <button mat-menu-item (click)="openAction('move', row.element)" [disabled]="!destinations(row.element).length"><mat-icon>drive_file_move</mat-icon>{{ 'batchStructure.edit.move' | translate }}</button>
+              <button mat-menu-item (click)="reorder(row.element, -1)" [disabled]="!canReorder(row.element, -1)"><mat-icon>arrow_upward</mat-icon>{{ 'batchStructure.edit.up' | translate }}</button>
+              <button mat-menu-item (click)="reorder(row.element, 1)" [disabled]="!canReorder(row.element, 1)"><mat-icon>arrow_downward</mat-icon>{{ 'batchStructure.edit.down' | translate }}</button>
+              <button mat-menu-item (click)="openAction('delete', row.element)" [disabled]="!deletable(row.element)"><mat-icon>delete_outline</mat-icon>{{ 'batchStructure.edit.delete' | translate }}</button>
+            </mat-menu>
+          }
+        </li>
+      }
+    </ol>
+  }
+</section>

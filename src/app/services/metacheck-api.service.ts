@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -40,6 +40,7 @@ export type SortOrder = 'asc' | 'desc';
 export type ObjectImageType = 'original' | 'preview' | 'thumbnail';
 
 export type ElementInfoType =
+  | 'uuid'
   | 'abstrakt'
   | 'author'
   | 'dateIssued'
@@ -95,7 +96,11 @@ export interface ClientConfig {
   standaloneApp?: boolean | null;
 }
 
+export type ProcessingStep = 'PREPARING' | 'UPLOADING' | 'WAITING' | 'DOWNLOADING' | 'IMPORTING' | 'COMPLETED';
+
 export interface Batch {
+  processingStep?: ProcessingStep | null;
+  metakatJobId?: string | null;
   batchId?: number | null;
   createDate?: string | null;
   updateDate?: string | null;
@@ -136,10 +141,31 @@ export interface DeleteBatchesParams {
   proarcBatchId?: number;
 }
 
+export interface StructureElement {
+  allowedChildren?: readonly string[];
+  canDelete?: boolean;
+  hierarchy?: string | null;
+  title?: string;
+  id: string;
+  type: string;
+  parent_id: string | null;
+  pageIndex?: number | null;
+  batch_index?: number | null;
+  pageIndexStart?: number | null;
+  pageIndexEnd?: number | null;
+  page_id?: string | null;
+}
+
+export interface BatchStructure {
+  revision?: string;
+  elements: readonly StructureElement[];
+}
+
 export interface ObjectInfo {
   uuid: string;
   model: string;
   percentage?: number | null;
+  provenanceCounts?: Partial<Record<ProvenanceAction, number>>;
   elementsInfoResponse?: ObjectElementInfo[];
 }
 
@@ -148,11 +174,24 @@ export interface ObjectElementInfo {
   value?: string | null;
 }
 
+export interface SourceEvidence {
+  eventId: string;
+  pageId: string;
+  /** Fractions of the original image, null for page-only evidence. */
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+}
+
 export interface MetadataResponse {
+  evidence?: readonly SourceEvidence[];
   uuid: string;
   model: string;
-  elementsInfoResponse: ElementInfo[];
+  mods: string | null;
 }
+
+export type ProvenanceAction = 'annotate' | 'extract' | 'classify' | 'import' | 'unknown';
 
 export interface ElementInfo {
   field?: ElementInfoType;
@@ -160,6 +199,7 @@ export interface ElementInfo {
   edited: boolean;
   editedValue?: string | null;
   percentage?: string | null;
+  action?: ProvenanceAction;
 }
 
 export interface UpdateObjectMetadataForm {
@@ -170,17 +210,34 @@ export interface UpdateObjectMetadataForm {
 
 export interface BulkMetadataUpdate {
   pid: string;
-  metadata: MetadataResponse;
+  metadata: { mods: string } | { elementsInfoResponse: readonly ElementInfo[] };
 }
 
-export interface UpdateObjectMetadataBulkForm {
+export type BulkMetadataField = 'pageIndex' | 'pageNumber' | 'pageType' | 'side' | 'genre'
+  | 'title' | 'subTitle' | 'partName' | 'partNumber';
+
+export type UpdateObjectMetadataBulkForm = {
   batchId: number;
   updates: readonly BulkMetadataUpdate[];
-}
+} | {
+  batchId: number;
+  pids: readonly string[];
+  field: BulkMetadataField;
+  value: string;
+};
 
 type QueryPrimitive = string | number | boolean;
 type QueryValue = QueryPrimitive | readonly QueryPrimitive[] | null | undefined;
 type FormValue = string | number | null | undefined;
+
+export function apiErrorMessage(error: unknown): string | null {
+  if (!(error instanceof HttpErrorResponse)) return null;
+  const body: unknown = error.error;
+  if (typeof body === 'string' && body.trim()) return body;
+  if (body && typeof body === 'object' && 'message' in body
+      && typeof body.message === 'string' && body.message.trim()) return body.message;
+  return error.message;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -248,6 +305,14 @@ export class MetacheckApiService {
     });
   }
 
+  updateBatchStructure(batchId: number, structure: BatchStructure): Observable<BatchStructure> {
+    return this.http.put<BatchStructure>(this.url(`/batch/${batchId}/structure`), structure);
+  }
+
+  getBatchStructure(batchId: number): Observable<BatchStructure> {
+    return this.http.get<BatchStructure>(this.url(`/batch/${batchId}/structure`));
+  }
+
   listObjects(batchId: number): Observable<ObjectInfo[]> {
     return this.http.get<ObjectInfo[]>(this.url('/object'), {
       params: this.queryParams({ batchId }),
@@ -274,17 +339,29 @@ export class MetacheckApiService {
     );
   }
 
+  finishBatch(batchId: number): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(this.url('/object'), this.formBody({ batchId }), {
+      headers: this.formHeaders,
+    });
+  }
+
   stopBatch(batchId: number): Observable<Batch> {
     return this.http.post<Batch>(this.url(`/batch/${batchId}/stop`), null);
   }
 
   updateObjectMetadataBulk(form: UpdateObjectMetadataBulkForm): Observable<MetadataResponse[]> {
+    let body = this.formBody({ batchId: form.batchId });
+    if ('updates' in form) {
+      body = body.set('updates', JSON.stringify(form.updates));
+    } else {
+      body = body.set('field', form.field).set('value', form.value);
+      for (const pid of form.pids) {
+        body = body.append('pid', pid);
+      }
+    }
     return this.http.post<MetadataResponse[]>(
       this.url('/object/metadata/bulk'),
-      this.formBody({
-        batchId: form.batchId,
-        updates: JSON.stringify(form.updates),
-      }),
+      body,
       { headers: this.formHeaders },
     );
   }

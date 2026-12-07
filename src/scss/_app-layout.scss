@@ -12,8 +12,17 @@ html {
   box-sizing: inherit;
 }
 
-html, body { 
+html, body {
   height: 100%;
+  overflow: hidden;
+}
+
+// Routed component hosts are inserted next to router-outlet and must fill the main area.
+.app-main > router-outlet + * {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
 }
 
 body {

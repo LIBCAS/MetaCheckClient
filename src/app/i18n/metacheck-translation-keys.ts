@@ -23,6 +23,9 @@ export function metadataValueKey(
   }
 
   if (field === 'pageType' || field === 'side' || field === 'genre') {
+    if (field === 'pageType' && typeof value === 'string') {
+      return serverValueKey('metadata.value.pageType', value[0].toUpperCase() + value.slice(1));
+    }
     return serverValueKey(`metadata.value.${field}`, value);
   }
 

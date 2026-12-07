@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -10,12 +10,15 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { metadataValueKey } from '../../i18n/metacheck-translation-keys';
 
 import {
   ElementInfo,
   ElementInfoType,
   MetacheckApiService,
   ObjectInfo,
+  apiErrorMessage,
 } from '../../services/metacheck-api.service';
 
 type NumberingSequence =
@@ -72,6 +75,11 @@ export class BulkPageEdit {
   readonly pageTypeOptions = input.required<readonly string[]>();
   readonly sideOptions = input.required<readonly string[]>();
   readonly saved = output<void>();
+  readonly dirtyChanged = output<boolean>();
+  readonly savingChanged = output<boolean>();
+  readonly refreshRequested = output<void>();
+  readonly editable = input(true);
+  protected readonly metadataValueKey = metadataValueKey;
 
   protected readonly numberingOptions: readonly { value: NumberingSequence; label: string }[] = [
     { value: 'ARABIC_SERIES', label: '1, 2, 3, 4' },
@@ -83,7 +91,7 @@ export class BulkPageEdit {
   protected readonly applyEveryOptions = Array.from({ length: 10 }, (_, index) => index + 1);
   protected readonly form = new FormGroup({
     pageType: new FormControl('', { nonNullable: true }),
-    pageIndex: new FormControl<number | null>(null, [Validators.min(0)]),
+    pageIndex: new FormControl<number | null>(null, [Validators.min(1)]),
     pageNumberPrefix: new FormControl('', { nonNullable: true }),
     pageNumberFrom: new FormControl('', { nonNullable: true }),
     pageNumberSuffix: new FormControl('', { nonNullable: true }),
@@ -103,16 +111,30 @@ export class BulkPageEdit {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  protected canSave(): boolean {
+  private readonly baseline = JSON.stringify(this.form.getRawValue());
+
+  constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() =>
+      this.dirtyChanged.emit(JSON.stringify(this.form.getRawValue()) !== this.baseline));
+    effect(() => {
+      if (this.editable() && !this.saving()) this.form.enable({ emitEvent: false });
+      else this.form.disable({ emitEvent: false });
+    });
+  }
+
+  canSave(): boolean {
     const pageIndex = this.form.controls.pageIndex.value;
     const numberFrom = this.form.controls.pageNumberFrom.value.trim();
     const increment = this.form.controls.pageNumberIncrement.value;
-    const indexValid = pageIndex === null || (Number.isInteger(pageIndex) && pageIndex >= 0);
+    const indexValid = pageIndex === null || (Number.isInteger(pageIndex) && pageIndex >= 1);
     const numberingValid =
       !numberFrom ||
       (this.numberStartValid() && Number.isInteger(increment) && increment >= 1);
 
-    return indexValid && numberingValid && this.hasChanges() && !this.saving();
+    const values = this.form.getRawValue();
+    const hasPages = this.pages().some((_, index) =>
+      shouldApplyBulkPage(index, values.applyEvery, values.includeFirst));
+    return this.editable() && hasPages && indexValid && numberingValid && this.hasChanges() && !this.saving();
   }
 
   protected numberStartValid(): boolean {
@@ -140,7 +162,7 @@ export class BulkPageEdit {
     return [0, 1, 2, 3].map((index) => this.pageNumber(index)).join(', ');
   }
 
-  protected save(): void {
+  save(): void {
     if (!this.canSave()) {
       return;
     }
@@ -174,25 +196,30 @@ export class BulkPageEdit {
       return {
         pid: page.uuid,
         metadata: {
-          uuid: page.uuid,
-          model: page.model,
           elementsInfoResponse,
         },
       };
     });
 
     this.saving.set(true);
+    this.savingChanged.emit(true);
     this.error.set(null);
     this.api
       .updateObjectMetadataBulk({ batchId: this.batchId(), updates })
-      .pipe(finalize(() => this.saving.set(false)))
+      .pipe(finalize(() => { this.saving.set(false); this.savingChanged.emit(false); }))
       .subscribe({
-        next: () => this.saved.emit(),
+        next: () => { this.reset(); this.saved.emit(); },
         error: (error: unknown) => this.error.set(this.describeError(error)),
       });
   }
 
-  protected reset(): void {
+  reload(): void {
+    if (this.saving()) return;
+    this.reset();
+    this.refreshRequested.emit();
+  }
+
+  reset(): void {
     this.form.reset({
       pageType: '',
       pageIndex: null,
@@ -309,6 +336,8 @@ export class BulkPageEdit {
   }
 
   private describeError(error: unknown): string {
+    const message = apiErrorMessage(error);
+    if (message) return message;
     if (error instanceof HttpErrorResponse) {
       if (typeof error.error === 'string' && error.error.trim()) {
         return error.error;

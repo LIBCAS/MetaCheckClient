@@ -15,11 +15,26 @@
         <mat-chip-set>
           <mat-chip>{{ 'batches.field.batchId' | translate }}: <strong>{{ currentBatch()?.batchId ?? batchId() ?? '-' }}</strong></mat-chip>
           <mat-chip [class]="'app-' + currentBatch()?.state">{{ batchStateKey(currentBatch()?.state) | translate }}</mat-chip>
+          @if (currentBatch()?.processingStep; as step) {
+            @if (currentBatch()?.state === 'FAILED' || currentBatch()?.state === 'STOPPED' || currentBatch()?.state === 'GENERATING') {
+              <mat-chip [class]="'app-processing-step-' + step">{{ ('batchRetry.step.' + step) | translate }}</mat-chip>
+            }
+          }
           <mat-chip>{{ 'batches.field.path' | translate }}: <strong>{{ currentBatchPathName() }}</strong></mat-chip>
         </mat-chip-set>
       </div>
       <div>
-        <button matButton="filled" (click)="refreshObjects()">{{ 'common.refresh' | translate }}</button>
+        @if (currentBatch()?.state === 'FAILED' || currentBatch()?.state === 'STOPPED') {
+          <button matButton="filled" type="button" [disabled]="retrying()" (click)="retryBatch()" [matTooltip]="'batchRetry.resumeHint' | translate">
+            <mat-icon>replay</mat-icon>{{ 'batchRetry.action' | translate }}
+          </button>
+        }
+        @if (currentBatch()?.state === 'GENERATED' || currentBatch()?.state === 'EDITING') {
+          <button matButton="filled" type="button" class="finish-batch" [matTooltip]="'batchFinish.hint' | translate" matTooltipPosition="above" [disabled]="!canFinish()" (click)="finishBatch()">
+            <mat-icon>done_all</mat-icon>{{ (finishing() ? 'batchFinish.finishing' : 'batchFinish.action') | translate }}
+          </button>
+        }
+        <button matButton="filled" [disabled]="anySaving()" (click)="refreshObjects()">{{ 'common.refresh' | translate }}</button>
       </div>
     </div>
   </section>
@@ -32,24 +47,36 @@
         </mat-card-content>
       </mat-card>
     }
+    @if (finishSucceeded()) { <p role="status" class="finish-success">{{ 'batchFinish.success' | translate }}</p> }
+    @if (pendingChanges()) {
+      <div class="pending-banner" role="status">
+        <strong>{{ (structureDirty() ? 'pendingChanges.tree' : 'pendingChanges.form') | translate }}</strong>
+        <span>{{ 'pendingChanges.choose' | translate }}</span>
+        <button mat-button type="button" class="refresh-pending" [disabled]="anySaving()" (click)="refreshObjects()">{{ 'common.refresh' | translate }}</button>
+        <button mat-flat-button type="button" class="save-pending" [disabled]="!canSavePending()" (click)="savePending()">{{ 'pendingChanges.save' | translate }}</button>
+      </div>
+    }
     <div class="app-fxFlex app-border-wrapper">
       <as-split direction="horizontal" unit="percent" [gutterSize]="10" [gutterAriaLabel]="'batchDetail.a11y.resizeSections' | translate">
-        <as-split-area [size]="34" [minSize]="24">
+        <as-split-area [size]="34" [minSize]="24" [class.panel-muted]="objectsPanelLocked()" [attr.inert]="objectsPanelLocked() ? '' : null" [attr.aria-disabled]="objectsPanelLocked() ? true : null">
           <div class="app-fxLayout app-column app-fill">
             <div class="app-fxLayout app-row app-center-v app-toolbar">
               <div class="app-fxFlex">
                 {{ 'batchDetail.objects' | translate }}: <strong>{{ 'batchDetail.totalCount' | translate: { count: objects().length } }}</strong>
               </div>
               <div class="app-fxLayout app-row app-center-v app-gap-1">
-                <mat-button-toggle-group name="viewType" [attr.aria-label]="'batchDetail.a11y.viewType' | translate" [(ngModel)]="viewType" hideSingleSelectionIndicator="true">
+                <mat-button-toggle-group name="viewType" [attr.aria-label]="'batchDetail.a11y.viewType' | translate" [ngModel]="viewType" (ngModelChange)="setViewType($event)" [disabled]="structurePending()" hideSingleSelectionIndicator="true">
                   <mat-button-toggle value="list" [attr.aria-label]="'batchDetail.view.list' | translate">
                     <mat-icon class="material-symbols-outlined">table_rows</mat-icon>
                   </mat-button-toggle>
                   <mat-button-toggle value="images" [attr.aria-label]="'batchDetail.view.images' | translate">
                     <mat-icon>image</mat-icon>
                   </mat-button-toggle>
+                  <mat-button-toggle value="structure" [attr.aria-label]="'batchStructure.title' | translate" [title]="'batchStructure.title' | translate">
+                    <mat-icon>account_tree</mat-icon>
+                  </mat-button-toggle>
                 </mat-button-toggle-group>
-                @if (viewType === 'images') {
+                @if (viewType === 'images' || viewType === 'structure') {
                   <app-confidence-help [primary]="true" />
                 }
               </div>
@@ -59,6 +86,13 @@
                 <mat-progress-bar mode="indeterminate" [attr.aria-label]="'batchDetail.a11y.loadingObjects' | translate" />
               }
               @switch (viewType) {
+                @case ('structure') {
+                  <app-batch-structure [batchId]="batchId()!" [objects]="objects()"
+                    [selectedIds]="selectedObjectIds()" [revision]="structureRevision()"
+                    [editable]="metadataEditable()" [busy]="objectsPanelLocked()"
+                    (dirtyChanged)="structureDirty.set($event)" (savingChanged)="structureSaving.set($event)"
+                    (refreshed)="refreshAfterStructureSave()" (saved)="refreshAfterStructureSave()" (objectSelected)="selectObject($event)" />
+                }
                 @case ('list') {
                   <div class="app-maxh-100 app-oa-y" #objectsScroll>
                     <table mat-table [dataSource]="objects()">
@@ -73,7 +107,7 @@
                           <app-confidence-help />
                         </th>
                         <td mat-cell *matCellDef="let object">
-                          {{ formatConfidence(object.percentage) }}
+                          {{ formatObjectConfidence(object) }}
                         </td>
                       </ng-container>
 
@@ -82,6 +116,11 @@
                         <td mat-cell *matCellDef="let object">
                           {{ objectElementValueKey(object, 'pageType') | translate }}
                         </td>
+                      </ng-container>
+
+                      <ng-container matColumnDef="origin">
+                        <th mat-header-cell *matHeaderCellDef>{{ 'batchDetail.field.origin' | translate }}</th>
+                        <td mat-cell *matCellDef="let object">{{ objectProvenanceSummary(object) }}</td>
                       </ng-container>
 
                       <ng-container matColumnDef="pageNumber">
@@ -123,11 +162,11 @@
 
                       <tr mat-header-row *matHeaderRowDef="displayedObjectColumns; sticky: true"></tr>
                       <tr mat-row *matRowDef="let row; columns: displayedObjectColumns" class="app-row app-cursor-pointer"
-                        [class.app-confidence-zero]="hasConfidenceRowClass(row.percentage, 'app-confidence-zero')"
-                        [class.app-confidence-low]="hasConfidenceRowClass(row.percentage, 'app-confidence-low')"
-                        [class.app-confidence-medium]="hasConfidenceRowClass(row.percentage, 'app-confidence-medium')"
-                        [class.app-confidence-high]="hasConfidenceRowClass(row.percentage, 'app-confidence-high')"
-                        [class.app-confidence-perfect]="hasConfidenceRowClass(row.percentage, 'app-confidence-perfect')"
+                        [class.app-confidence-zero]="hasConfidenceRowClass(row.percentage, 'app-confidence-zero', row.provenanceCounts)"
+                        [class.app-confidence-low]="hasConfidenceRowClass(row.percentage, 'app-confidence-low', row.provenanceCounts)"
+                        [class.app-confidence-medium]="hasConfidenceRowClass(row.percentage, 'app-confidence-medium', row.provenanceCounts)"
+                        [class.app-confidence-high]="hasConfidenceRowClass(row.percentage, 'app-confidence-high', row.provenanceCounts)"
+                        [class.app-confidence-perfect]="hasConfidenceRowClass(row.percentage, 'app-confidence-perfect', row.provenanceCounts)"
                         [class.representative-page-row]="isRepresentativePage(row)"
                         [class.app-row-selected]="isSelectedObject(row)"
                         [attr.aria-label]="'batchDetail.a11y.selectObject' | translate: { uuid: row.uuid }" [attr.aria-selected]="isSelectedObject(row)" tabindex="0"
@@ -140,19 +179,19 @@
                   <div class="app-maxh-100 app-oa-y">
                     <div class="app-img-grid">
                       @for (img of objects(); track img.uuid) {
-                        <button type="button" class="app-img-tile"
-                            [class.app-confidence-none]="hasConfidenceRowClass(img.percentage, 'app-confidence-none')"
-                            [class.app-confidence-zero]="hasConfidenceRowClass(img.percentage, 'app-confidence-zero')"
-                            [class.app-confidence-low]="hasConfidenceRowClass(img.percentage, 'app-confidence-low')"
-                            [class.app-confidence-medium]="hasConfidenceRowClass(img.percentage, 'app-confidence-medium')"
-                            [class.app-confidence-high]="hasConfidenceRowClass(img.percentage, 'app-confidence-high')"
-                            [class.app-confidence-perfect]="hasConfidenceRowClass(img.percentage, 'app-confidence-perfect')"
+                        <button type="button" class="app-img-tile" [matTooltip]="objectProvenanceSummary(img)"
+                            [class.app-confidence-none]="hasConfidenceRowClass(img.percentage, 'app-confidence-none', img.provenanceCounts)"
+                            [class.app-confidence-zero]="hasConfidenceRowClass(img.percentage, 'app-confidence-zero', img.provenanceCounts)"
+                            [class.app-confidence-low]="hasConfidenceRowClass(img.percentage, 'app-confidence-low', img.provenanceCounts)"
+                            [class.app-confidence-medium]="hasConfidenceRowClass(img.percentage, 'app-confidence-medium', img.provenanceCounts)"
+                            [class.app-confidence-high]="hasConfidenceRowClass(img.percentage, 'app-confidence-high', img.provenanceCounts)"
+                            [class.app-confidence-perfect]="hasConfidenceRowClass(img.percentage, 'app-confidence-perfect', img.provenanceCounts)"
                             [class.app-tile-selected]="isSelectedObject(img)" [attr.aria-pressed]="isSelectedObject(img)" (click)="selectObject(img, $event)" [attr.aria-label]="'batchDetail.a11y.selectObject' | translate: { uuid: img.uuid }">
                             @if (isPageObject(img)) {
                               <img class="app-img-thumb" [src]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" [title]="img.uuid" loading="lazy"/>
                               <dl class="app-img-page-info" [class.representative-page-info]="isRepresentativePage(img)" [attr.aria-label]="'batchDetail.a11y.pageMetadata' | translate: { uuid: img.uuid }">
                                 <div>
-                                  <dd>{{ objectElementValueKey(img, 'pageType') | translate }}</dd>
+                                  <dd>{{ thumbnailPageTypeLabel((objectElementValueKey(img, 'pageType') | translate), img) }}</dd>
                                   <dd>{{ 'batchDetail.short.pageNumber' | translate }}: {{ displayObjectValue(objectElementValue(img, 'pageNumber')) }}</dd>
                                 </div>
                                 <div>
@@ -182,32 +221,34 @@
           </div>
         </as-split-area>
 
-        <as-split-area [size]="34" [minSize]="24">
+        <as-split-area [size]="34" [minSize]="24" [class.panel-muted]="formPanelLocked()" [attr.inert]="formPanelLocked() ? '' : null" [attr.aria-disabled]="formPanelLocked() ? true : null">
           @if (isBulkPageSelection()) {
             <app-bulk-page-edit
               [batchId]="batchId()!"
-              [pages]="selectedPages()"
+              [pages]="selectedPages()" [editable]="metadataEditable()"
               [pageTypeOptions]="pageTypeOptions"
               [sideOptions]="sideOptions"
-              (saved)="refreshAfterBulkSave()" />
+              (dirtyChanged)="bulkDirty.set($event)" (savingChanged)="bulkSaving.set($event)"
+              (refreshRequested)="refreshAfterBulkSave()" (saved)="refreshAfterBulkSave()" />
           } @else {
             <div class="app-fxLayout app-column app-fill">
             <div class="app-fxLayout app-row app-center-v app-toolbar">
               <div class="app-fxFlex">
                 {{ 'batchDetail.metadata' | translate }}:
                 @if (metadata()) {
-                  <strong>{{ 'batchDetail.fieldCount' | translate: { count: metadata()?.elementsInfoResponse?.length ?? 0 } }}</strong>
+                  <strong>{{ 'batchDetail.fieldCount' | translate: { count: metadataRows().length } }}</strong>
                 }
               </div>
               <div>
-                <button mat-icon-button type="button" class="save-metadata-button" [class.is-active]="metadataDirty()" [disabled]="!metadataDirty() || savingMetadata()" [attr.aria-label]="'batchDetail.actions.saveMetadata' | translate" [title]="'batchDetail.actions.saveMetadata' | translate" (click)="saveMetadata()">
+                <button mat-icon-button type="button" class="refresh-metadata-button" [disabled]="savingMetadata() || loadingMetadata()" [attr.aria-label]="'common.refresh' | translate" [title]="'common.refresh' | translate" (click)="refreshMetadata()"><mat-icon>sync</mat-icon></button>
+                <button mat-icon-button type="button" class="save-metadata-button" [class.is-active]="metadataDirty()" [disabled]="!metadataDirty() || !metadataEditable() || !metadataFormValid() || savingMetadata() || loadingMetadata()" [attr.aria-label]="'batchDetail.actions.saveMetadata' | translate" [title]="'batchDetail.actions.saveMetadata' | translate" (click)="saveMetadata()">
                   <mat-icon>save</mat-icon>
                 </button>
               </div>
             </div>
             <div class="app-fxLayout app-row app-center-v app-toolbar app-desc">
               <span>
-                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model) | translate }}<span class="app-pipe"></span><strong>{{ formatConfidence(selectedObject()?.percentage) }}</strong>
+                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model) | translate }}<span class="app-pipe"></span><strong>{{ formatObjectConfidence(selectedObject()) }}</strong>
               </span>
             </div>
             <div class="app-fxFlex app-oh">
@@ -223,71 +264,10 @@
               }
               @if (metadata(); as metadata) {
                 <div class="app-maxh-100 app-oa-y">
-                  <table mat-table [dataSource]="metadata.elementsInfoResponse">
-                    <ng-container matColumnDef="field">
-                      <th mat-header-cell *matHeaderCellDef>{{ 'batchDetail.field.field' | translate }}</th>
-                      <td mat-cell *matCellDef="let element">{{ elementFieldKey(element.field) | translate }}</td>
-                    </ng-container>
-
-                    <ng-container matColumnDef="editedValue">
-                      <th mat-header-cell *matHeaderCellDef>{{ 'batchDetail.field.editedValue' | translate }}</th>
-                      <td mat-cell *matCellDef="let element">
-                        <div class="metadata-edit-cell">
-                          @if (metadataEditOptions(element); as options) {
-                            <select class="metadata-edit-control" [value]="element.editedValue ?? ''" [attr.aria-label]="'batchDetail.a11y.editMetadataValue' | translate: { field: (elementFieldKey(element.field) | translate) }"
-                              (change)="updateEditedValue(element, $any($event.target).value)">
-                              @for (option of options; track option) {
-                                <option [value]="option" [selected]="option === editedValue(element)">
-                                  @if (option === '') {
-                                    -
-                                  } @else {
-                                    {{ metadataElementValueKey(element, option) | translate }}
-                                  }
-                                </option>
-                              }
-                            </select>
-                          } @else {
-                            <input class="metadata-edit-control" type="text" [value]="editedValue(element)" [attr.aria-label]="'batchDetail.a11y.editMetadataValue' | translate: { field: (elementFieldKey(element.field) | translate) }"
-                              (input)="updateEditedValue(element, $any($event.target).value)" />
-                          }
-                          <div class="metadata-edit-actions">
-                            <button mat-icon-button type="button" [class.is-active]="isNullEditedValue(element)" [attr.aria-pressed]="isNullEditedValue(element)" [attr.aria-label]="'batchDetail.actions.useNullValue' | translate" [title]="'batchDetail.actions.useNullValue' | translate" (click)="setNullEditedValue(element)">
-                              <mat-icon>block</mat-icon>
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </ng-container>
-
-                    <ng-container matColumnDef="originalValue">
-                      <th mat-header-cell *matHeaderCellDef>{{ 'batchDetail.field.originalValue' | translate }}</th>
-                      <td mat-cell *matCellDef="let element">
-                        <div class="app-text-cutter-wrapper">
-                          <div class="app-text-cutter" [matTooltip]="element.originalValue">
-                            {{ metadataElementValueKey(element, element.originalValue) | translate }}
-                          </div>
-                        </div>
-                      </td>
-                    </ng-container>
-
-                    <ng-container matColumnDef="percentage">
-                      <th mat-header-cell *matHeaderCellDef>
-                        {{ 'batchDetail.field.confidence' | translate }}
-                        <app-confidence-help />
-                      </th>
-                      <td mat-cell *matCellDef="let element">
-                        {{ formatConfidence(element.percentage) }}
-                      </td>
-                    </ng-container>
-
-                    <tr mat-header-row *matHeaderRowDef="displayedMetadataColumns; sticky: true"></tr>
-                    <tr mat-row *matRowDef="let row; columns: displayedMetadataColumns"
-                      [class.app-confidence-zero]="hasMetadataConfidenceRowClass(row, 'app-confidence-zero')"
-                      [class.app-confidence-low]="hasMetadataConfidenceRowClass(row, 'app-confidence-low')"
-                      [class.app-confidence-medium]="hasMetadataConfidenceRowClass(row, 'app-confidence-medium')"
-                      [class.app-confidence-high]="hasMetadataConfidenceRowClass(row, 'app-confidence-high')"
-                      [class.app-confidence-perfect]="hasMetadataConfidenceRowClass(row, 'app-confidence-perfect')"></tr>
-                  </table>
+                  <app-ndk-editor [mods]="metadata.mods" [model]="metadata.model"
+                    [editable]="metadataEditable() && !savingMetadata() && !loadingMetadata() && !structurePending()" [revision]="metadataRevision()"
+                    [evidence]="metadata.evidence ?? []" (sourceSelected)="showSource($event)"
+                    (changed)="updateNdkMetadata($event)" />
                 </div>
               } @else if (!loadingMetadata() && !metadataError()) {
                 <mat-card class="app-alert app-warn app-clean-border" appearance="outlined">
@@ -332,8 +312,14 @@
                 </mat-card>
               }
               @if (imageUrl(); as imageUrl) {
-                <div class="app-img-viewer app-oa-y">
-                  <img [src]="imageUrl" [alt]="'batchDetail.a11y.objectImage' | translate: { uuid: imageObject()?.uuid }" />
+                <div class="app-img-viewer app-oa-y" #imageScroll>
+                  @if (sourceEvidence(); as source) {
+                    <div class="source-caption" role="status">
+                      <span>{{ (source.x !== null ? 'sourceEvidence.region' : 'sourceEvidence.pageOnly') | translate }}: {{ source.pageId }}</span>
+                      <button mat-button type="button" (click)="sourceEvidence.set(null)">{{ 'sourceEvidence.clear' | translate }}</button>
+                    </div>
+                  }
+                  <app-source-image [src]="imageUrl" [alt]="'batchDetail.a11y.objectImage' | translate: { uuid: imageObject()?.uuid }" [evidence]="sourceEvidence()" [scrollContainer]="imageScroll" />
                 </div>
               } @else if (selectedObject() && !selectedObjectHasImage()) {
                 <mat-card class="app-alert app-warn app-clean-border" appearance="outlined">

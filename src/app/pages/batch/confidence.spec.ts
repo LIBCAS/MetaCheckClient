@@ -6,8 +6,10 @@ describe('confidenceRowClass', () => {
     expect(confidenceRowClass(undefined)).toBe('app-confidence-none');
   });
 
-  it('uses gray for a generated value without confidence', () => {
-    expect(confidenceRowClass(1.5)).toBe('app-confidence-perfect');
+  it('does not treat legacy markers or invalid numbers as probabilities', () => {
+    for (const score of [1.5, 2, NaN, Infinity, -0.1]) {
+      expect(confidenceRowClass(score)).toBe('app-confidence-none');
+    }
   });
 
   it('uses probability colors at their boundaries', () => {
@@ -20,6 +22,13 @@ describe('confidenceRowClass', () => {
   });
 
   it('uses blue for a manually edited value', () => {
-    expect(confidenceRowClass(2)).toBe('app-confidence-zero');
+    expect(confidenceRowClass(null, { annotate: 3 })).toBe('app-confidence-zero');
+    expect(confidenceRowClass(null, { import: 3 })).toBe('app-confidence-perfect');
+  });
+
+  it('keeps automatic scores visible when only some fields are annotated', () => {
+    expect(confidenceRowClass(0.2, { annotate: 2, extract: 1 })).toBe('app-confidence-low');
+    expect(confidenceRowClass(null, { annotate: 2, unknown: 1 })).toBe('app-confidence-none');
+    expect(confidenceRowClass(null, { annotate: 2, import: 1 })).toBe('app-confidence-none');
   });
 });

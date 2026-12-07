@@ -16,6 +16,7 @@ export const routes: Routes = [
   },
   {
     path: 'batches/:batchId',
+    canDeactivate: [(component: import('./pages/batch/batch').Batch) => component.canLeave()],
     loadComponent: () => import('./pages/batch/batch').then((m) => m.Batch),
   },
   {

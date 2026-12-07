@@ -1,0 +1,243 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { provideTranslateService } from '@ngx-translate/core';
+import { firstValueFrom, of, Subject } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { Batch } from './batch';
+import { AppStateService } from '../../services/app-state.service';
+import { MetadataResponse, MetacheckApiService } from '../../services/metacheck-api.service';
+
+const XML = '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo ID="T"><title>Original</title></titleInfo></mods>';
+
+describe('pending edit panels', () => {
+  function setup() {
+    const pending = new Subject<MetadataResponse>();
+    const finishResponses: Subject<{ message: string }>[] = [];
+    let reads = 0;
+    let writes = 0;
+    TestBed.configureTestingModule({
+      imports: [Batch], providers: [
+        provideRouter([]), provideTranslateService({ lang: 'en', fallbackLang: 'en' }),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ batchId: '1' }) } } },
+        { provide: MetacheckApiService, useValue: {
+          listBatches: () => of({ data: [{ batchId: 1, state: 'GENERATED', path: 'batch' }] }),
+          finishBatch: () => {
+            const response = new Subject<{ message: string }>();
+            finishResponses.push(response);
+            return response;
+          },
+          listObjects: () => of([{ uuid: 'root', model: 'volume' }]),
+          getBatchStructure: () => of({ revision: 'r1', elements: [
+            { id: 'root', type: 'volume', parent_id: null, allowedChildren: ['chapter'], canDelete: false },
+            { id: 'c1', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
+            { id: 'c2', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
+          ] }),
+          getObjectMetadata: () => { reads++; return of({ uuid: 'root', model: 'volume', mods: XML }); },
+          updateObjectMetadata: () => { writes++; return pending; },
+        } },
+      ],
+    });
+    TestBed.inject(AppStateService).setCurrentBatch({ batchId: 1, state: 'GENERATED', path: 'batch' });
+    const fixture = TestBed.createComponent(Batch);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    return { fixture, element, pending, finishResponses, counts: () => ({ reads, writes }) };
+  }
+  function editTitle(element: HTMLElement, value: string) {
+    const input = element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+  async function confirmReview(fixture: ComponentFixture<Batch>) {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('batchFinish.confirmWarning');
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    document.querySelector<HTMLButtonElement>('.confirm-finish')!.click();
+    await closed;
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('does not send the review request until confirmed and allows cancelling the dialog', async () => {
+    const { fixture, element, finishResponses } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const finish = element.querySelector<HTMLButtonElement>('.finish-batch')!;
+    finish.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(finishResponses).toHaveLength(0);
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('batchFinish.hint');
+    expect(finish.disabled).toBe(true);
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    document.querySelector<HTMLButtonElement>('.cancel-finish')!.click();
+    await closed;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(finishResponses).toHaveLength(0);
+    expect(finish.disabled).toBe(false);
+    expect(TestBed.inject(AppStateService).currentBatch()?.state).toBe('GENERATED');
+    expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.disabled).toBe(false);
+  });
+
+  it('finishes a saved batch once, locks editing during the request and switches to read-only after success', async () => {
+    const { fixture, element, finishResponses } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const finish = element.querySelector<HTMLButtonElement>('.finish-batch')!;
+    expect(finish.disabled).toBe(false);
+    finish.click();
+    expect(finishResponses).toHaveLength(0);
+    await confirmReview(fixture);
+    fixture.detectChanges();
+    finish.click();
+    expect(finishResponses).toHaveLength(1);
+    expect(finish.disabled).toBe(true);
+    expect(fixture.componentInstance.canLeave()).toBe(false);
+    const areas = element.querySelectorAll('as-split-area');
+    expect(areas[0].hasAttribute('inert')).toBe(true);
+    expect(areas[1].hasAttribute('inert')).toBe(true);
+    expect(areas[2].hasAttribute('inert')).toBe(false);
+    finishResponses[0].next({ message: 'Batch was marked as done.' });
+    finishResponses[0].complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(TestBed.inject(AppStateService).currentBatch()?.state).toBe('EDITED');
+    expect(element.querySelector('.finish-batch')).toBeNull();
+    expect(element.querySelector('.finish-success')?.textContent).toContain('batchFinish.success');
+    expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.disabled).toBe(true);
+    expect(fixture.componentInstance.canLeave()).toBe(true);
+  });
+
+  it('does not finish while a form or tree has unsaved changes', async () => {
+    const { fixture, element, pending, finishResponses } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    editTitle(element, 'Changed');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const finish = element.querySelector<HTMLButtonElement>('.finish-batch')!;
+    expect(finish.disabled).toBe(true);
+    finish.click();
+    expect(finishResponses).toHaveLength(0);
+    element.querySelector<HTMLButtonElement>('.save-pending')!.click();
+    fixture.detectChanges();
+    expect(finish.disabled).toBe(true);
+    pending.next({ uuid: 'root', model: 'volume', mods: XML.replace('Original', 'Changed') });
+    pending.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(finish.disabled).toBe(false);
+    element.querySelector<HTMLButtonElement>('mat-button-toggle[value=structure] button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('.node-actions').length).toBe(3);
+    element.querySelectorAll<HTMLButtonElement>('.node-actions')[2].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]')]
+      .find(button => button.textContent?.includes('batchStructure.edit.up'))!.click();
+    fixture.detectChanges();
+    expect(finish.disabled).toBe(true);
+    finish.click();
+    expect(finishResponses).toHaveLength(0);
+  });
+
+  it('retains the editable state and permits another attempt if finishing fails', async () => {
+    const { fixture, element, finishResponses } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('.finish-batch')!.click();
+    await confirmReview(fixture);
+    finishResponses[0].error(new Error('Finish failed'));
+    fixture.detectChanges();
+    expect(TestBed.inject(AppStateService).currentBatch()?.state).toBe('GENERATED');
+    const finish = element.querySelector<HTMLButtonElement>('.finish-batch')!;
+    expect(finish.disabled).toBe(false);
+    expect(element.textContent).toContain('batchFinish.error');
+    finish.click();
+    await confirmReview(fixture);
+    expect(finishResponses).toHaveLength(2);
+  });
+
+  it('greys only the object panel on form edits and refreshes even when server MODS is unchanged', async () => {
+    const { fixture, element, counts } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    editTitle(element, 'Changed');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const areas = element.querySelectorAll('as-split-area');
+    expect(areas[0].classList.contains('panel-muted')).toBe(true);
+    expect(areas[0].hasAttribute('inert')).toBe(true);
+    expect(areas[1].classList.contains('panel-muted')).toBe(false);
+    expect(areas[2].classList.contains('panel-muted')).toBe(false);
+    expect(areas[2].hasAttribute('inert')).toBe(false);
+    expect(fixture.componentInstance.canLeave()).toBe(false);
+    element.querySelector<HTMLButtonElement>('.refresh-pending')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(counts().reads).toBe(2);
+    expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.value).toBe('Original');
+    expect(areas[0].hasAttribute('inert')).toBe(false);
+    expect(element.querySelector('.pending-banner')).toBeNull();
+    expect(fixture.componentInstance.canLeave()).toBe(true);
+  });
+  it('greys only the form after a tree edit and keeps the image usable until Refresh discards the draft', async () => {
+    const { fixture, element, counts } = setup();
+    await fixture.whenStable();
+    fixture.componentInstance.setViewType('structure');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('.node-actions').length).toBe(3);
+    element.querySelectorAll<HTMLButtonElement>('.node-actions')[2].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]')]
+      .find(button => button.textContent?.includes('batchStructure.edit.up'))!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const areas = element.querySelectorAll('as-split-area');
+    expect(areas[0].hasAttribute('inert')).toBe(false);
+    expect(areas[1].classList.contains('panel-muted')).toBe(true);
+    expect(areas[1].hasAttribute('inert')).toBe(true);
+    expect(areas[2].classList.contains('panel-muted')).toBe(false);
+    expect(areas[2].hasAttribute('inert')).toBe(false);
+    expect(counts().writes).toBe(0);
+    expect(fixture.componentInstance.canLeave()).toBe(false);
+    fixture.componentInstance.setViewType('images');
+    fixture.detectChanges();
+    expect(element.querySelector('app-batch-structure')).not.toBeNull();
+    element.querySelector<HTMLButtonElement>('.refresh-pending')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.canLeave()).toBe(true);
+    expect(areas[1].hasAttribute('inert')).toBe(false);
+    expect([...element.querySelectorAll('.uuid')].map(node => node.textContent?.trim())).toEqual(['root','c1','c2']);
+  });
+
+  it('keeps form changes pending until Save succeeds and leaves the image panel active', async () => {
+    const { fixture, element, pending, counts } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    editTitle(element, 'Saved title');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(counts().writes).toBe(0);
+    element.querySelector<HTMLButtonElement>('.save-pending')!.click();
+    fixture.detectChanges();
+    expect(counts().writes).toBe(1);
+    expect(fixture.componentInstance.canLeave()).toBe(false);
+    expect(element.querySelectorAll('as-split-area')[2].hasAttribute('inert')).toBe(false);
+    pending.next({ uuid: 'root', model: 'volume', mods: XML.replace('Original', 'Saved title') });
+    pending.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.pending-banner')).toBeNull();
+    expect(fixture.componentInstance.canLeave()).toBe(true);
+    expect(element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!.value).toBe('Saved title');
+  });
+});

@@ -237,7 +237,7 @@ export class Batches implements OnInit {
   }
 
   restartBatch(batchId: number) {
-    if (batchId === null) {
+    if (batchId === null || this.loading()) {
       return;
     }
 

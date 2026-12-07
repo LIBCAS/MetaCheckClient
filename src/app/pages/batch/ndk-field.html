@@ -1,0 +1,86 @@
+@for (binding of visibleInstances(); track binding.id; let occurrence = $index) {
+  @if (document().isRemoved(binding)) {
+    <div class="ndk-removed" [attr.data-binding]="binding.id" aria-live="polite">
+      <span>{{ label() }} — {{ 'batchDetail.form.removedFields' | translate }}</span>
+      <button mat-button type="button" [disabled]="!editable()" (click)="restore(binding)">{{ 'batchDetail.form.restore' | translate }}</button>
+    </div>
+  } @else if (definition().kind === 'group') {
+    <fieldset class="ndk-group" [class.ndk-root-group]="depth() === 0" [class.is-collapsed]="!expanded(binding)" [attr.data-definition]="definition().id" [attr.data-binding]="binding.id">
+      <legend class="visually-hidden">{{ label() }}</legend>
+      <div class="group-header">
+        <button class="group-toggle" mat-button type="button" (click)="toggle(binding)" [attr.aria-expanded]="expanded(binding)" [attr.aria-controls]="'group-' + binding.id">
+          <mat-icon>{{ expanded(binding) ? 'expand_more' : 'chevron_right' }}</mat-icon>{{ label() }}
+          @if (instances().length > 1) { <span class="occurrence">{{ occurrence + 1 }} / {{ instances().length }}</span> }
+          @if (definition().usage) { <span class="usage">{{ definition().usage }}</span> }
+        </button>
+        <div class="group-actions">
+          @if (help()) {
+            <button mat-icon-button type="button" [matTooltip]="help()" [attr.aria-label]="('batchDetail.ndk.help' | translate) + ': ' + label()"><mat-icon>help_outline</mat-icon></button>
+          }
+          @if (canAdd()) {
+            <button mat-icon-button type="button" (click)="add()" [attr.aria-label]="('batchDetail.form.repeatField' | translate) + ': ' + label()" [matTooltip]="'batchDetail.form.repeatField' | translate"><mat-icon>add</mat-icon></button>
+          }
+          @if (editable() && document().exists(binding) && !definition().fixed && !document().locked(binding)) {
+            <button mat-icon-button type="button" (click)="remove(binding)" [attr.aria-label]="('batchDetail.form.removeField' | translate) + ': ' + label()" [matTooltip]="'batchDetail.form.removeField' | translate"><mat-icon>delete_outline</mat-icon></button>
+          }
+        </div>
+      </div>
+      <div class="ndk-group-content" [id]="'group-' + binding.id" [hidden]="!expanded(binding)">
+        @if (expanded(binding)) {
+          @for (child of definition().children; track child.id) {
+            <app-ndk-field [definition]="child" [depth]="depth() + 1" [simplified]="simplified()" [parentId]="binding.id" [document]="document()" [editable]="editable()" [evidence]="evidence()" (sourceSelected)="sourceSelected.emit($event)" (operation)="operation.emit($event)" />
+          }
+        }
+      </div>
+    </fieldset>
+  } @else {
+    <div class="ndk-value" [class.is-changed]="document().changed(binding)" [attr.data-definition]="definition().id" [attr.data-binding]="binding.id">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ label() }} @if (definition().usage) { ({{ definition().usage }}) }</mat-label>
+        @if (definition().options) {
+          <mat-select [formControl]="control(binding)" [required]="definition().required ?? false">
+            @for (option of options(binding); track option.value) {
+              <mat-option [value]="option.value">{{ option.labelKey | translate }} @if (option.showCode && option.value) { <span class="code">({{ option.value }})</span> }</mat-option>
+            }
+          </mat-select>
+        } @else if (definition().multiline) {
+          <textarea matInput [formControl]="control(binding)" rows="3" [required]="definition().required ?? false"></textarea>
+        } @else {
+          <input matInput [formControl]="control(binding)" [required]="definition().required ?? false" />
+        }
+        <div matSuffix class="field-adornments">
+          @for (source of sources(binding); track $index) {
+            <button mat-icon-button type="button" class="field-source" (click)="sourceSelected.emit(source)"
+              [matTooltip]="'sourceEvidence.show' | translate"
+              [attr.aria-label]="('sourceEvidence.show' | translate) + ': ' + label() + ' (' + ($index + 1) + ')'">
+              <mat-icon>image_search</mat-icon>
+            </button>
+          }
+          @if (fieldHint(binding); as hint) {
+            <button mat-icon-button type="button" class="field-info" [class]="confidenceClass(binding)"
+              [class.app-confidence-icon]="!!confidenceClass(binding)"
+              [matTooltip]="hint" [matTooltipClass]="'ndk-field-tooltip'" #fieldTooltip="matTooltip"
+              (click)="fieldTooltip.show()" [attr.aria-label]="fieldInfoLabel(binding)">
+              <mat-icon>{{ document().changed(binding) ? 'edit_note' : 'info' }}</mat-icon>
+            </button>
+          }
+        </div>
+        @if (control(binding).hasError('required')) { <mat-error>{{ 'batchDetail.ndk.required' | translate }}</mat-error> }
+        @if (control(binding).hasError('pattern')) { <mat-error>{{ 'batchDetail.error.invalidPageIndex' | translate }}</mat-error> }
+      </mat-form-field>
+      @if (editable() && !document().locked(binding)) {
+        <div class="field-actions">
+          @if (canAdd()) {
+            <button mat-icon-button type="button" (click)="add()" [matTooltip]="'batchDetail.form.repeatField' | translate" [attr.aria-label]="('batchDetail.form.repeatField' | translate) + ': ' + label()"><mat-icon>add</mat-icon></button>
+          }
+          @if (document().changed(binding)) {
+            <button mat-icon-button type="button" (click)="reset(binding)" [matTooltip]="'batchDetail.form.restore' | translate" [attr.aria-label]="('batchDetail.form.restore' | translate) + ': ' + label()"><mat-icon>undo</mat-icon></button>
+          }
+          @if (document().exists(binding) && definition().path.length) {
+            <button mat-icon-button type="button" (click)="remove(binding)" [matTooltip]="'batchDetail.form.removeField' | translate" [attr.aria-label]="('batchDetail.form.removeField' | translate) + ': ' + label()"><mat-icon>delete_outline</mat-icon></button>
+          }
+        </div>
+      }
+    </div>
+  }
+}

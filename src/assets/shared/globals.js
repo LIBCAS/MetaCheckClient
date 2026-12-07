@@ -1,3 +1,3 @@
 var METACHECK_GLOBAL = {
-  apiUrl: '/api',
+  apiUrl: '/metacheck',
 };
