@@ -4,19 +4,12 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
-
-const CONFIDENCE_LEVELS = [
-  { id: 'none', className: 'confidence-none' },
-  { id: 'low', className: 'confidence-low' },
-  { id: 'medium', className: 'confidence-medium' },
-  { id: 'high', className: 'confidence-high' },
-  { id: 'imported', className: 'confidence-generated' },
-  { id: 'edited', className: 'confidence-edited' },
-] as const;
+import { CONFIDENCE_LEVELS } from '../../pages/batch/confidence';
+import { ConfidenceIndicator } from '../../components/confidence-indicator';
 
 @Component({
   selector: 'app-confidence-help-dialog',
-  imports: [MatButtonModule, MatDialogModule, TranslatePipe],
+  imports: [MatButtonModule, MatDialogModule, TranslatePipe, ConfidenceIndicator],
   template: `
     <h2 mat-dialog-title>{{ 'batchDetail.confidenceDialog.title' | translate }}</h2>
     <mat-dialog-content>
@@ -26,10 +19,7 @@ const CONFIDENCE_LEVELS = [
       <ul class="confidence-levels">
         @for (level of levels; track level.id) {
           <li>
-            <span
-              [class]="'confidence-swatch ' + level.className"
-              aria-hidden="true"
-            ></span>
+            <app-confidence-indicator [level]="level.className" [decorative]="true" />
             <div>
               <div class="confidence-heading">
                 <strong>
@@ -77,37 +67,6 @@ const CONFIDENCE_LEVELS = [
       grid-template-columns: 24px minmax(0, 1fr);
       gap: 12px;
       align-items: start;
-    }
-
-    .confidence-swatch {
-      width: 24px;
-      height: 24px;
-      border: 1px solid var(--app-color-gray-4);
-      border-radius: 2px;
-    }
-
-    .confidence-none {
-      background: #fff;
-    }
-
-    .confidence-low {
-      background: #f59a9f;
-    }
-
-    .confidence-medium {
-      background: #f4d35e;
-    }
-
-    .confidence-high {
-      background: #7edfa1;
-    }
-
-    .confidence-generated {
-      background: #b0b8c1;
-    }
-
-    .confidence-edited {
-      background: #6fa8dc;
     }
 
     .confidence-heading {

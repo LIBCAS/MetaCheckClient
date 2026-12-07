@@ -11,6 +11,15 @@ export type ConfidenceRowClass =
 export const LOW_CONFIDENCE_LIMIT = 0.7;
 export const MEDIUM_CONFIDENCE_LIMIT = 0.9;
 
+export const CONFIDENCE_LEVELS = [
+  { id: 'none', className: 'app-confidence-none' },
+  { id: 'low', className: 'app-confidence-low' },
+  { id: 'medium', className: 'app-confidence-medium' },
+  { id: 'high', className: 'app-confidence-high' },
+  { id: 'imported', className: 'app-confidence-perfect' },
+  { id: 'edited', className: 'app-confidence-zero' },
+] as const;
+
 export function confidenceRowClass(
   percentage: number | null | undefined,
   counts?: ObjectInfo['provenanceCounts'],

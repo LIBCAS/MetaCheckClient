@@ -12,10 +12,11 @@ import { NdkDefinition, NdkOption } from './ndk-definition';
 import { NdkBinding, NdkDocument, NdkOperation } from './ndk-document';
 import { confidenceRowClass } from './confidence';
 import { SourceEvidence } from '../../services/metacheck-api.service';
+import { ConfidenceIndicator } from '../../components/confidence-indicator';
 
 @Component({
   selector: 'app-ndk-field',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, MatTooltipModule, TranslatePipe],
+  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, MatTooltipModule, TranslatePipe, ConfidenceIndicator],
   templateUrl: './ndk-field.html',
   styleUrl: './ndk-field.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

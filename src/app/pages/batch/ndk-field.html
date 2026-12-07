@@ -61,7 +61,7 @@
               [class.app-confidence-icon]="!!confidenceClass(binding)"
               [matTooltip]="hint" [matTooltipClass]="'ndk-field-tooltip'" #fieldTooltip="matTooltip"
               (click)="fieldTooltip.show()" [attr.aria-label]="fieldInfoLabel(binding)">
-              <mat-icon>{{ document().changed(binding) ? 'edit_note' : 'info' }}</mat-icon>
+              <app-confidence-indicator [level]="confidenceClass(binding) || 'app-confidence-none'" [decorative]="true" [information]="true" />
             </button>
           }
         </div>

@@ -36,10 +36,11 @@
               <mat-icon aria-hidden="true">{{ collapsed().has(row.element.id) ? 'chevron_right' : 'expand_more' }}</mat-icon>
             </button>
           } @else { <span class="expander-space" aria-hidden="true"></span> }
-          <button type="button" class="object app-structure-object" [class]="confidenceClass(row.element.id)" [class.selected]="selected(row.element.id)"
+          <button type="button" class="object app-structure-object" [class.selected]="selected(row.element.id)"
             [attr.aria-pressed]="selected(row.element.id)" (click)="select(row.element, $event)" [disabled]="saving()"
             [draggable]="canEdit() && !!row.element.parent_id" (dragstart)="dragStart($event, row.element)" (dragend)="endDrag()">
             @if (canEdit() && row.element.parent_id) { <mat-icon class="drag-grip" aria-hidden="true">drag_indicator</mat-icon> }
+            <app-confidence-indicator [level]="confidenceClass(row.element.id)" />
             <span class="model">{{ modelKey(row.element) | translate }}</span>
             @if (nodeTitle(row.element.id); as title) { <span class="node-title" [title]="title">{{ title }}</span> }
             @else { <span class="uuid">{{ uuidLabel(row.element.id) }}</span> }

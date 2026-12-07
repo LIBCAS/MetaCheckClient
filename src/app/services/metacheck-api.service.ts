@@ -1,9 +1,11 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import type { ConfidenceColors } from './confidence-colors';
 
 interface MetacheckGlobalConfig {
   apiUrl?: string | null;
+  confidenceColors?: ConfidenceColors | null;
 }
 
 declare global {

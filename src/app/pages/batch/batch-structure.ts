@@ -6,6 +6,7 @@ import { objectModelKey } from '../../i18n/metacheck-translation-keys';
 import { ndkObjectContext, resolveNdkModel } from './ndk-profile';
 import { proarcObjectLabel, proarcPageLabel } from './proarc-object-label';
 import { confidenceRowClass } from './confidence';
+import { ConfidenceIndicator } from '../../components/confidence-indicator';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatButtonModule } from '@angular/material/button';
@@ -54,7 +55,7 @@ export function structureRows(elements: readonly StructureElement[]): StructureR
 
 @Component({
   selector: 'app-batch-structure',
-  imports: [TranslatePipe, MatIconModule, MatMenuModule, MatButtonModule, MatDialogModule],
+  imports: [TranslatePipe, MatIconModule, MatMenuModule, MatButtonModule, MatDialogModule, ConfidenceIndicator],
   templateUrl: './batch-structure.html',
   styleUrl: './batch-structure.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

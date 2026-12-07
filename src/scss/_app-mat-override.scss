@@ -54,21 +54,13 @@ $processing-steps: (
   COMPLETED: #256a35
 );
 
-$confidences: (
-  app-confidence-none: #fff,
-  app-confidence-zero: #6fa8dc,
-  app-confidence-low: #f59a9f,
-  app-confidence-medium: #f4d35e,
-  app-confidence-high: #7edfa1,
-  app-confidence-perfect: #b0b8c1
-);
-
 $confidence-icons: (
-  app-confidence-zero: #1565c0,
-  app-confidence-low: #d32f2f,
-  app-confidence-medium: #a87900,
-  app-confidence-high: #008a36,
-  app-confidence-perfect: #54616f
+  app-confidence-none: var(--app-confidence-none, #444746),
+  app-confidence-zero: var(--app-confidence-edited, #1565c0),
+  app-confidence-low: var(--app-confidence-low, #d32f2f),
+  app-confidence-medium: var(--app-confidence-medium, #a87900),
+  app-confidence-high: var(--app-confidence-high, #008a36),
+  app-confidence-perfect: var(--app-confidence-imported, #54616f)
 );
 
 @each $confidence, $color in $confidence-icons {
@@ -142,30 +134,6 @@ $confidence-icons: (
         label-text-color: $color,
         elevated-container-color: rgba($color, .1)
       ));
-    }
-  }
-}
-
-@mixin setConfidenceColor($view: null) {
-  @each $confidence, $color in $confidences {
-    @if ($view == 'grid') {
-      .app-img-grid {
-        .app-img-tile{
-          &.#{$confidence} {
-            &:before {
-              border-color: $color transparent transparent transparent;
-            }
-          }
-        }
-      }
-    } @else {
-      &.#{$confidence} {
-        background-color: $color !important;
-
-        &:hover {
-          background-color: color.change($color, $alpha: 0.4) !important;
-        }
-      }
     }
   }
 }
@@ -415,10 +383,6 @@ $confidence-icons: (
       background-color: rgb(var(--app-color-lightnes));
     }
 
-    .mat-mdc-row {
-      @include setConfidenceColor();
-    }
-
     &.app-striped {
       .mat-mdc-row {
         &:nth-child(odd) {
@@ -586,7 +550,6 @@ $confidence-icons: (
 
 
   // --- custom ---
-  @include setConfidenceColor(grid);
 
 
 

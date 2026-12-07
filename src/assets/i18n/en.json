@@ -234,7 +234,7 @@
         "none": {
           "label": "No score",
           "range": "no probability",
-          "description": "White indicates a missing score, an unknown origin or mixed origins without an automatic score. Unknown origin does not imply automatic generation or manual verification."
+          "description": "An outlined circular icon indicates a missing score, an unknown origin or mixed origins without an automatic score. Unknown origin does not imply automatic generation or manual verification."
         },
         "low": {
           "label": "Low confidence",
@@ -298,7 +298,7 @@
     "provenance": {
       "annotate": "Manual entry",
       "extract": "Automatically extracted",
-      "classify": "Detected using AI",
+      "classify": "Detected by Metakat",
       "import": "Imported",
       "unknown": "Unknown origin",
       "generated": "Generated",

@@ -1,7 +1,8 @@
 :host { display: block; height: 100%; overflow: auto; }
 section { padding: .5rem; }
 ol { list-style: none; padding: 0; margin: 0; }
-li { display: flex; align-items: flex-start; margin-block: .2rem; }
+li { display: flex; align-items: flex-start; margin-block: .2rem; background: rgb(var(--app-color-lightnes)); }
+li:nth-child(odd) { background: var(--app-color-gray-1); }
 button { font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; background: transparent; border-radius: .25rem; }
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .expander, .expander-space { display: inline-flex; flex: 0 0 2rem; width: 2rem; min-height: 2rem; align-items: center; justify-content: center; }

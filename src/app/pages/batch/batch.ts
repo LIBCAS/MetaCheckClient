@@ -8,9 +8,11 @@ import {
   OnInit,
   ViewChild,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -23,7 +25,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SplitAreaComponent, SplitComponent } from 'angular-split';
-import { finalize, forkJoin } from 'rxjs';
+import { EMPTY, catchError, finalize, forkJoin, from, map, mergeMap } from 'rxjs';
 
 import { AppStateService } from '../../services/app-state.service';
 import {
@@ -41,6 +43,7 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltip, MatTooltipModule } from "@angular/material/tooltip";
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ConfidenceHelp } from '../../dialogs/confidence-help/confidence-help';
+import { ConfidenceIndicator } from '../../components/confidence-indicator';
 import {
   batchStateKey,
   metadataValueKey,
@@ -56,6 +59,7 @@ import { BulkObjectEdit } from './bulk-object-edit';
 import { NdkEdit, NdkEditor } from './ndk-editor';
 import { NDK_DEFINITIONS } from './ndk-definitions.generated';
 import { ndkObjectContext, resolveNdkModel } from './ndk-profile';
+import { proarcObjectLabel } from './proarc-object-label';
 
 type ObjectViewType = 'list' | 'images' | 'structure';
 
@@ -76,6 +80,7 @@ type ObjectViewType = 'list' | 'images' | 'structure';
     MatChipsModule,
     MatTooltipModule,
     ConfidenceHelp,
+    ConfidenceIndicator,
     BulkPageEdit,
     BulkObjectEdit,
     BatchStructureView,
@@ -162,6 +167,20 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly sourceEvidence = signal<SourceEvidence | null>(null);
   protected readonly metadata = signal<MetadataResponse | null>(null);
   private readonly structureElements = signal<readonly StructureElement[]>([]);
+  private readonly thumbnailMetadata = signal<ReadonlyMap<string, string | null>>(new Map());
+  private readonly thumbnailLabels = computed(() => {
+    const metadata = this.thumbnailMetadata();
+    const nodes = this.structureElements();
+    const structureById = new Map(nodes.map(node => [node.id.replace(/^uuid:/, ''), node]));
+    return new Map(this.objects().filter(object => !this.isPageObject(object)).map(object => {
+      const id = object.uuid.replace(/^uuid:/, '');
+      const context = ndkObjectContext(object.uuid, object.model, nodes);
+      const label = metadata.has(id)
+        ? proarcObjectLabel(metadata.get(id) ?? null, resolveNdkModel(context.model, context.hierarchy))
+        : String(this.objectElementValue(object, 'title') ?? '').trim();
+      return [id, label || structureById.get(id)?.title?.trim() || `uuid:${id}`];
+    }));
+  });
   protected readonly metadataContext = computed(() => {
     const metadata = this.metadata();
     return metadata ? ndkObjectContext(metadata.uuid, metadata.model, this.structureElements()) : null;
@@ -211,6 +230,24 @@ export class Batch implements OnInit, OnDestroy {
   });
   viewType: ObjectViewType = 'images';
   private selectionAnchorIndex = -1;
+
+  constructor() {
+    effect(onCleanup => {
+      const batchId = this.batchId();
+      const objects = this.objects();
+      if (batchId === null) return;
+      const selectedId = untracked(this.selectedObject)?.uuid;
+      const metadata = untracked(this.metadata);
+      this.thumbnailMetadata.set(metadata ? new Map([[metadata.uuid.replace(/^uuid:/, ''), metadata.mods]]) : new Map());
+      const subscription = from(objects.filter(object => !this.isPageObject(object) && object.uuid !== selectedId)).pipe(
+        mergeMap(object => this.api.getObjectMetadata(batchId, object.uuid).pipe(
+          map(metadata => ({ id: object.uuid.replace(/^uuid:/, ''), mods: metadata.mods })),
+          catchError(() => EMPTY),
+        ), 4),
+      ).subscribe(({ id, mods }) => this.thumbnailMetadata.update(values => new Map([...values, [id, mods]])));
+      onCleanup(() => subscription.unsubscribe());
+    });
+  }
 
   ngOnInit(): void {
     const batchId = this.parseBatchId(this.route.snapshot.paramMap.get('batchId'));
@@ -443,12 +480,25 @@ export class Batch implements OnInit, OnDestroy {
     return confidenceRowClass(percentage, counts);
   }
 
-  protected hasConfidenceRowClass(
-    percentage: string | number | null | undefined,
-    className: string,
-    counts?: ObjectInfo['provenanceCounts'],
-  ): boolean {
-    return this.confidenceRowClass(this.parsePercentage(percentage), counts) === className;
+  protected confidenceHint(object: ObjectInfo | null): string {
+    return `${this.translator.instant('batchDetail.field.confidence')}: ${this.formatObjectConfidence(object)}\n${this.objectProvenanceSummary(object, '\n')}`;
+  }
+
+  protected thumbnailHint(object: ObjectInfo): string {
+    const fields: readonly NonNullable<ObjectElementInfo['field']>[] = this.isPageObject(object)
+      ? ['pageType', 'pageNumber', 'side', 'pageIndex', 'genre']
+      : ['title'];
+    return [
+      `${this.translator.instant('batchDetail.field.model')}: ${this.translator.instant(this.objectModelKey(object.model, object.uuid))}`,
+      ...fields.map(field => `${this.translator.instant(`metadata.field.${field}`)}: ${field === 'title' ? this.thumbnailLabel(object) : this.translator.instant(this.objectElementValueKey(object, field))}`),
+      `${this.translator.instant('metadata.field.uuid')}: ${object.uuid}`,
+      '',
+      this.confidenceHint(object),
+    ].join('\n');
+  }
+
+  protected thumbnailLabel(object: ObjectInfo): string {
+    return this.thumbnailLabels().get(object.uuid.replace(/^uuid:/, '')) ?? `uuid:${object.uuid.replace(/^uuid:/, '')}`;
   }
 
   protected updateNdkMetadata(edit: NdkEdit): void {
@@ -818,13 +868,16 @@ export class Batch implements OnInit, OnDestroy {
     return this.translator.instant(`batchDetail.provenance.${action}`);
   }
 
-  protected objectProvenanceSummary(object: ObjectInfo | null): string {
+  protected objectProvenanceSummary(object: ObjectInfo | null, separator = ', '): string {
     const actions = Object.entries(object?.provenanceCounts ?? {}).filter(([, count]) => (count ?? 0) > 0);
     if (actions.length === 0) return this.translator.instant('batchDetail.provenance.unknown');
-    return actions.map(([action, count]) => `${this.translator.instant(`batchDetail.provenance.${action}`)}: ${count}`).join(', ');
+    return actions.map(([action, count]) => `${this.translator.instant(`batchDetail.provenance.${action}`)}: ${count}`).join(separator);
   }
 
   private setMetadata(metadata: MetadataResponse): void {
+    if (!this.isPageObject(metadata)) {
+      this.thumbnailMetadata.update(values => new Map([...values, [metadata.uuid.replace(/^uuid:/, ''), metadata.mods]]));
+    }
     this.metadataRevision.update(value => value + 1);
     this.metadataDraft.set(null);
     this.metadataFormValid.set(true);

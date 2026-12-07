@@ -8,6 +8,32 @@ ProArc form definitions and translations from `proarc/proarc-client` on GitHub
 (branch `master`). Network access to GitHub is required; a failed import stops the build.
 See [ProArc form import](src/assets/proarc-ndk/README.md) for details.
 
+## Confidence icon colors
+
+Each installation can override confidence and provenance icon colors in
+`assets/shared/globals.js` (source: `src/assets/shared/globals.js`):
+
+```javascript
+var METACHECK_GLOBAL = {
+  apiUrl: '/metacheck',
+  confidenceColors: {
+    none: '#444746',     // Missing score or unknown/mixed origin
+    low: '#d32f2f',      // Automatic confidence below 70%
+    medium: '#a87900',   // Automatic confidence from 70% to below 90%
+    high: '#008a36',     // Automatic confidence from 90% to 100%
+    imported: '#54616f', // Imported values
+    edited: '#1565c0',   // Manual entries and unsaved edits
+  },
+};
+```
+
+The colors apply to forms, tables, thumbnails, the structure tree and the legend.
+Use `#RGB` or `#RRGGBB`; omitted or invalid values keep the existing defaults.
+The confidence thresholds and provenance rules remain the same. Edit the deployed
+file and reload the page to apply changes; rebuilding the application is not required.
+Serve this configuration file with revalidation or a short cache lifetime so browsers
+receive installation changes.
+
 ## Keycloak
 
 Authentication uses the same public Keycloak client as ProArc (keycloak-js 26.2.4,

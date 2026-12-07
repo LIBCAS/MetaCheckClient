@@ -107,7 +107,7 @@
                 }
                 @case ('list') {
                   <div class="app-maxh-100 app-oa-y" #objectsScroll>
-                    <table mat-table [dataSource]="objects()">
+                    <table mat-table [dataSource]="objects()" class="app-striped app-hover">
                       <ng-container matColumnDef="model">
                         <th mat-header-cell *matHeaderCellDef>{{ 'batchDetail.field.model' | translate }}</th>
                         <td mat-cell *matCellDef="let object">{{ objectModelKey(object.model, object.uuid) | translate }}</td>
@@ -119,7 +119,10 @@
                           <app-confidence-help />
                         </th>
                         <td mat-cell *matCellDef="let object">
-                          {{ formatObjectConfidence(object) }}
+                          <div class="app-fxLayout app-row app-center-v app-gap-2">
+                            <app-confidence-indicator [level]="confidenceRowClass(object.percentage, object.provenanceCounts)" [hint]="confidenceHint(object)" />
+                            <span>{{ formatObjectConfidence(object) }}</span>
+                          </div>
                         </td>
                       </ng-container>
 
@@ -174,11 +177,6 @@
 
                       <tr mat-header-row *matHeaderRowDef="displayedObjectColumns; sticky: true"></tr>
                       <tr mat-row *matRowDef="let row; columns: displayedObjectColumns" class="app-row app-cursor-pointer"
-                        [class.app-confidence-zero]="hasConfidenceRowClass(row.percentage, 'app-confidence-zero', row.provenanceCounts)"
-                        [class.app-confidence-low]="hasConfidenceRowClass(row.percentage, 'app-confidence-low', row.provenanceCounts)"
-                        [class.app-confidence-medium]="hasConfidenceRowClass(row.percentage, 'app-confidence-medium', row.provenanceCounts)"
-                        [class.app-confidence-high]="hasConfidenceRowClass(row.percentage, 'app-confidence-high', row.provenanceCounts)"
-                        [class.app-confidence-perfect]="hasConfidenceRowClass(row.percentage, 'app-confidence-perfect', row.provenanceCounts)"
                         [class.representative-page-row]="isRepresentativePage(row)"
                         [class.app-row-selected]="isSelectedObject(row)"
                         [attr.aria-label]="'batchDetail.a11y.selectObject' | translate: { uuid: row.uuid }" [attr.aria-selected]="isSelectedObject(row)" tabindex="0"
@@ -191,16 +189,11 @@
                   <div class="app-maxh-100 app-oa-y">
                     <div class="app-img-grid">
                       @for (img of objects(); track img.uuid) {
-                        <button type="button" class="app-img-tile" [matTooltip]="objectProvenanceSummary(img)"
-                            [class.app-confidence-none]="hasConfidenceRowClass(img.percentage, 'app-confidence-none', img.provenanceCounts)"
-                            [class.app-confidence-zero]="hasConfidenceRowClass(img.percentage, 'app-confidence-zero', img.provenanceCounts)"
-                            [class.app-confidence-low]="hasConfidenceRowClass(img.percentage, 'app-confidence-low', img.provenanceCounts)"
-                            [class.app-confidence-medium]="hasConfidenceRowClass(img.percentage, 'app-confidence-medium', img.provenanceCounts)"
-                            [class.app-confidence-high]="hasConfidenceRowClass(img.percentage, 'app-confidence-high', img.provenanceCounts)"
-                            [class.app-confidence-perfect]="hasConfidenceRowClass(img.percentage, 'app-confidence-perfect', img.provenanceCounts)"
-                            [class.app-tile-selected]="isSelectedObject(img)" [attr.aria-pressed]="isSelectedObject(img)" (click)="selectObject(img, $event)" [attr.aria-label]="'batchDetail.a11y.selectObject' | translate: { uuid: img.uuid }">
+                        <button type="button" class="app-img-tile" [matTooltip]="thumbnailHint(img)" matTooltipClass="thumbnail-tooltip"
+                            [class.app-tile-selected]="isSelectedObject(img)" [attr.aria-pressed]="isSelectedObject(img)" (click)="selectObject(img, $event)" [attr.aria-label]="('batchDetail.a11y.selectObject' | translate: { uuid: img.uuid }) + ', ' + thumbnailHint(img)">
+                            <app-confidence-indicator class="app-thumbnail-confidence" [level]="confidenceRowClass(img.percentage, img.provenanceCounts)" [decorative]="true" />
                             @if (isPageObject(img)) {
-                              <img class="app-img-thumb" [appProtectedImage]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" [title]="img.uuid" loading="lazy"/>
+                              <img class="app-img-thumb" [appProtectedImage]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" loading="lazy"/>
                               <dl class="app-img-page-info" [class.representative-page-info]="isRepresentativePage(img)" [attr.aria-label]="'batchDetail.a11y.pageMetadata' | translate: { uuid: img.uuid }">
                                 <div>
                                   <dd>{{ thumbnailPageTypeLabel((objectElementValueKey(img, 'pageType') | translate), img) }}</dd>
@@ -212,8 +205,9 @@
                                 </div>
                               </dl>
                             } @else {
-                              <span class="app-img-unavailable">
-                                {{ 'batchDetail.empty.modelNoImage' | translate }}
+                              <span class="app-img-unavailable app-fxLayout app-column app-center-v app-center-h app-gap-1">
+                                <strong>{{ objectModelKey(img.model, img.uuid) | translate }}</strong>
+                                <span>{{ thumbnailLabel(img) }}</span>
                               </span>
                             }
                         </button>
@@ -266,7 +260,7 @@
             </div>
             <div class="app-fxLayout app-row app-center-v app-toolbar app-desc">
               <span>
-                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model, selectedObject()?.uuid) | translate }}<span class="app-pipe"></span><strong>{{ formatObjectConfidence(selectedObject()) }}</strong>
+                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model, selectedObject()?.uuid) | translate }}<span class="app-pipe"></span><app-confidence-indicator [level]="confidenceRowClass(selectedObject()?.percentage, selectedObject()?.provenanceCounts)" [hint]="confidenceHint(selectedObject())" /> <strong>{{ formatObjectConfidence(selectedObject()) }}</strong>
               </span>
             </div>
             <div class="app-fxFlex app-oh">
