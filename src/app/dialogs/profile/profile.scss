@@ -1,0 +1,49 @@
+:host {
+  display: block;
+  color: var(--app-color-gray-9);
+}
+
+:host .mat-mdc-dialog-content {
+  padding: 16px 24px 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
+.profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  overflow-wrap: anywhere;
+
+  strong { min-width: 0; font-size: 16px; font-weight: 600; }
+}
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--app-color-gray-1);
+  color: var(--app-color-primary);
+}
+dl { margin: 0; }
+dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--app-border-color-default);
+}
+dt { color: var(--app-color-gray-7); }
+dd { margin: 0; color: var(--app-color-gray-9); overflow-wrap: anywhere; }
+.profile-id { color: var(--app-color-gray-7); font-size: 12px; font-weight: 400; }
+
+:host .mat-mdc-dialog-actions {
+  padding: 8px 24px 16px;
+}
+
+@media (max-width: 480px) {
+  dl > div { grid-template-columns: minmax(0, 1fr); }
+}

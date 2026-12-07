@@ -15,9 +15,9 @@
         </a>
       }  
     }
-    <a mat-button [matMenuTriggerFor]="languageMenu">
+    <button mat-button type="button" [matMenuTriggerFor]="languageMenu">
       {{ 'navbar.lang.code.' + currentLang() | translate }}
-    </a>
+    </button>
     <mat-menu #languageMenu="matMenu">
       @for (lang of languages; track lang) {
         <button mat-menu-item type="button" (click)="onLanguageChanged(lang)">
@@ -25,6 +25,23 @@
         </button>
       }
     </mat-menu>
+    @if (auth.authenticated()) {
+      <button mat-button type="button" class="app-profile-button" [matMenuTriggerFor]="profileMenu">
+        <mat-icon>account_circle</mat-icon>{{ 'auth.profile' | translate }}
+      </button>
+      <mat-menu #profileMenu="matMenu">
+        <button mat-menu-item type="button" disabled>{{ auth.displayName() }}</button>
+        <button mat-menu-item type="button" (click)="openProfile()">
+          <mat-icon>person_outline</mat-icon>{{ 'auth.accountDetails' | translate }}
+        </button>
+        <button mat-menu-item type="button" (click)="changePassword()">
+          <mat-icon>lock_outline</mat-icon>{{ 'auth.changePassword' | translate }}
+        </button>
+        <button mat-menu-item type="button" (click)="logout()">
+          <mat-icon>logout</mat-icon>{{ 'auth.logout' | translate }}
+        </button>
+      </mat-menu>
+    }
   </nav>
 </mat-toolbar> 
 

@@ -1,0 +1,30 @@
+<h2 mat-dialog-title>{{ 'auth.profile' | translate }}</h2>
+<mat-dialog-content>
+  @if (auth.profile(); as profile) {
+    <div class="profile-heading">
+      <span class="profile-avatar" aria-hidden="true"><mat-icon>person_outline</mat-icon></span>
+      <strong>{{ auth.displayName() }}</strong>
+    </div>
+    <dl>
+      <div><dt>{{ 'auth.username' | translate }}</dt><dd>{{ auth.username() }}</dd></div>
+      @if (profile.firstName) {
+        <div><dt>{{ 'auth.firstName' | translate }}</dt><dd>{{ profile.firstName }}</dd></div>
+      }
+      @if (profile.lastName) {
+        <div><dt>{{ 'auth.lastName' | translate }}</dt><dd>{{ profile.lastName }}</dd></div>
+      }
+      @if (profile.email) {
+        <div><dt>{{ 'auth.email' | translate }}</dt><dd>{{ profile.email }}</dd></div>
+      }
+      @if (profile.emailVerified !== null) {
+        <div><dt>{{ 'auth.emailVerified' | translate }}</dt><dd>{{ (profile.emailVerified ? 'auth.yes' : 'auth.no') | translate }}</dd></div>
+      }
+      @if (profile.subject) {
+        <div><dt>{{ 'auth.accountId' | translate }}</dt><dd class="profile-id">{{ profile.subject }}</dd></div>
+      }
+    </dl>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>{{ 'common.close' | translate }}</button>
+</mat-dialog-actions>

@@ -188,7 +188,7 @@
                             [class.app-confidence-perfect]="hasConfidenceRowClass(img.percentage, 'app-confidence-perfect', img.provenanceCounts)"
                             [class.app-tile-selected]="isSelectedObject(img)" [attr.aria-pressed]="isSelectedObject(img)" (click)="selectObject(img, $event)" [attr.aria-label]="'batchDetail.a11y.selectObject' | translate: { uuid: img.uuid }">
                             @if (isPageObject(img)) {
-                              <img class="app-img-thumb" [src]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" [title]="img.uuid" loading="lazy"/>
+                              <img class="app-img-thumb" [appProtectedImage]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" [title]="img.uuid" loading="lazy"/>
                               <dl class="app-img-page-info" [class.representative-page-info]="isRepresentativePage(img)" [attr.aria-label]="'batchDetail.a11y.pageMetadata' | translate: { uuid: img.uuid }">
                                 <div>
                                   <dd>{{ thumbnailPageTypeLabel((objectElementValueKey(img, 'pageType') | translate), img) }}</dd>

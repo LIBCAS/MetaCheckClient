@@ -1,6 +1,12 @@
 .mat-toolbar {
   border-bottom: 1px solid var(--app-color-gray-3);
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--mat-toolbar-standard-height, 64px);
+  gap: 8px;
+  padding-block: 8px;
 }
+nav { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .app-logo {
   img {
     // v1

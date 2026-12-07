@@ -2,11 +2,15 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@a
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { About } from '../../dialogs/about/about';
+import { Profile } from '../../dialogs/profile/profile';
 import { AppStateService } from '../../services/app-state.service';
+import { KeycloakAuthService } from '../../services/keycloak-auth.service';
 
 interface NavItem {
   labelKey: string;
@@ -21,6 +25,7 @@ interface NavItem {
     MatButtonModule,
     MatToolbarModule,
     MatMenuModule,
+    MatIconModule,
     RouterLink,
     RouterLinkActive,
     MatDialogModule,
@@ -33,9 +38,11 @@ interface NavItem {
 export class NavBar implements OnInit {
   private static readonly languageStorageKey = 'metacheck.lang';
 
+  protected readonly auth = inject(KeycloakAuthService);
   readonly dialog = inject(MatDialog);
   readonly translator = inject(TranslateService);
   private readonly appState = inject(AppStateService);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly languages = ['cs', 'en'];
   protected readonly currentLang = computed(() => this.translator.currentLang() ?? 'cs');
@@ -70,5 +77,27 @@ export class NavBar implements OnInit {
     this.dialog.open(About, {
       width: '250px',
     });
+  }
+
+  protected openProfile(): void {
+    this.dialog.open(Profile, { width: '520px', minWidth: '0', maxWidth: 'calc(100vw - 32px)' });
+  }
+
+  protected async changePassword(): Promise<void> {
+    try {
+      await this.auth.changePassword();
+    } catch {
+      this.snackBar.open(this.translator.instant('auth.passwordError'),
+        this.translator.instant('common.close'));
+    }
+  }
+
+  protected async logout(): Promise<void> {
+    try {
+      await this.auth.logout();
+    } catch {
+      this.snackBar.open(this.translator.instant('auth.logoutError'),
+        this.translator.instant('common.close'));
+    }
   }
 }

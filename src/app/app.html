@@ -4,7 +4,39 @@
   </header>
 
   <main class="app-fxFlex app-main">
-    <router-outlet />
+    @if (auth.authenticated()) {
+      <router-outlet />
+    } @else {
+      <section class="app-login" aria-labelledby="login-title">
+        <mat-card appearance="outlined" class="app-login-card" [attr.aria-busy]="auth.status() === 'initializing'">
+          @if (auth.status() === 'initializing') {
+            <mat-progress-bar mode="indeterminate" [attr.aria-label]="'auth.loading' | translate" />
+          }
+          <mat-card-header>
+            <div class="app-login-icon" aria-hidden="true"><mat-icon>lock_outline</mat-icon></div>
+            <h1 id="login-title">{{ 'auth.title' | translate }}</h1>
+          </mat-card-header>
+          <mat-card-content>
+            @if (auth.status() === 'initializing') {
+              <p role="status">{{ 'auth.loading' | translate }}</p>
+            } @else {
+              @if (auth.problem(); as problem) {
+                <p class="app-login-alert" role="alert">{{ 'auth.' + problem | translate }}</p>
+              } @else {
+                <p>{{ 'auth.required' | translate }}</p>
+              }
+            }
+          </mat-card-content>
+          <mat-card-actions>
+            @if (auth.status() === 'error') {
+              <button mat-flat-button type="button" (click)="auth.retry()">{{ 'auth.retry' | translate }}</button>
+            } @else {
+              <button mat-flat-button type="button" [disabled]="auth.status() === 'initializing'" (click)="auth.login()">{{ 'auth.login' | translate }}</button>
+            }
+          </mat-card-actions>
+        </mat-card>
+      </section>
+    }
   </main>
 
   <footer>

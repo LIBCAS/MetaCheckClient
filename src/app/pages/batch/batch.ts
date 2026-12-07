@@ -47,6 +47,7 @@ import {
 import { confidenceRowClass } from './confidence';
 import { ModsMetadataRow, readModsMetadata, writeModsMetadata } from './mods-metadata';
 import { SourceImage } from './source-image';
+import { ProtectedImage } from '../../components/protected-image.directive';
 import { BatchStructureView } from './batch-structure';
 import { BulkPageEdit } from './bulk-page-edit';
 import { NdkEdit, NdkEditor } from './ndk-editor';
@@ -74,6 +75,7 @@ type ObjectViewType = 'list' | 'images' | 'structure';
     BulkPageEdit,
     BatchStructureView,
     SourceImage,
+    ProtectedImage,
     NdkEditor,
     TranslatePipe
 ],
