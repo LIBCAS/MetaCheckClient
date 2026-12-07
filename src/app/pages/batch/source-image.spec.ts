@@ -7,6 +7,138 @@ describe('SourceImage', () => {
     imports: [SourceImage], providers: [provideTranslateService({ lang: 'en', fallbackLang: 'en' })],
   }));
 
+  function viewer() {
+    const fixture = TestBed.createComponent(SourceImage);
+    fixture.componentRef.setInput('src', '/image');
+    fixture.componentRef.setInput('alt', 'Source page');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const viewport = host.querySelector<HTMLElement>('.image-viewport')!;
+    const image = host.querySelector('img')!;
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 400 }, clientHeight: { value: 300 },
+      getBoundingClientRect: { value: () => new DOMRect(0, 0, 400, 300) },
+    });
+    Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 2000 } });
+    image.dispatchEvent(new Event('load'));
+    fixture.detectChanges();
+    return { fixture, host, viewport, image };
+  }
+
+  it('zooms around the viewport center and resets when another image is selected', async () => {
+    const { fixture, host, viewport } = viewer();
+    viewport.scrollLeft = 100;
+    viewport.scrollTop = 200;
+    host.querySelector<HTMLButtonElement>('.zoom-in')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector<HTMLElement>('.source-image')!.style.width).toBe('125%');
+    expect(viewport.scrollLeft).toBe(175);
+    expect(viewport.scrollTop).toBe(287.5);
+    fixture.componentRef.setInput('src', '/another-image');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector<HTMLElement>('.source-image')!.style.width).toBe('100%');
+    expect(viewport.scrollLeft).toBe(0);
+    expect(viewport.scrollTop).toBe(0);
+    expect(host.querySelector<HTMLButtonElement>('.zoom-in')!.disabled).toBe(true);
+  });
+
+  it('fits the entire page and allows keyboard zoom and scrolling', async () => {
+    const { fixture, host, viewport } = viewer();
+    host.querySelector<HTMLButtonElement>('.fit-page')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector<HTMLElement>('.source-image')!.style.width).toBe('37.5%');
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector<HTMLElement>('.source-image')!.style.width).toBe('100%');
+    viewport.scrollTop = 100;
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(viewport.scrollTop).toBe(160);
+  });
+
+  it('centers the selected evidence region after zooming, including after manually panning away', async () => {
+    const { fixture, host, viewport } = viewer();
+    // Start with an enlarged page so the chosen region can be centered horizontally.
+    for (let step = 0; step < 2; step++) {
+      host.querySelector<HTMLButtonElement>('.zoom-in')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    const initialZoom = 1.25 ** 2;
+    Object.defineProperty(viewport, 'scrollHeight', { value: 4000 });
+    fixture.componentRef.setInput('evidence', { eventId: 'event', pageId: 'page', x: .6, y: .7, width: .1, height: .05 });
+    fixture.detectChanges();
+    const region = host.querySelector<HTMLElement>('.source-region')!;
+    Object.defineProperty(region, 'getBoundingClientRect', { value: () => {
+      const zoom = parseFloat(host.querySelector<HTMLElement>('.source-image')!.style.width) / 100;
+      return new DOMRect(240 * zoom - viewport.scrollLeft, 560 * zoom - viewport.scrollTop, 40 * zoom, 40 * zoom);
+    } });
+    viewport.scrollLeft = 120;
+    viewport.scrollTop = 50;
+    host.querySelector<HTMLButtonElement>('.zoom-in')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(viewport.scrollLeft).toBeCloseTo(260 * initialZoom * 1.25 - 200);
+    expect(viewport.scrollTop).toBeCloseTo(580 * initialZoom * 1.25 - 150);
+    expect(region.style.left).toBe('60%');
+    expect(region.style.top).toBe('70%');
+    viewport.scrollLeft = 5;
+    viewport.scrollTop = 15;
+    host.querySelector<HTMLButtonElement>('.zoom-out')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(viewport.scrollLeft).toBeCloseTo(260 * initialZoom - 200);
+    expect(viewport.scrollTop).toBeCloseTo(580 * initialZoom - 150);
+  });
+
+  it('uses Ctrl + wheel for anchored zoom and leaves ordinary scrolling unchanged', async () => {
+    const { fixture, host, viewport } = viewer();
+    const ordinary = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    viewport.dispatchEvent(ordinary);
+    fixture.detectChanges();
+    expect(ordinary.defaultPrevented).toBe(false);
+    expect(host.querySelector<HTMLElement>('.source-image')!.style.width).toBe('100%');
+    viewport.scrollLeft = 100;
+    const zoom = new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, clientX: 80, clientY: 40, cancelable: true });
+    viewport.dispatchEvent(zoom);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(zoom.defaultPrevented).toBe(true);
+    expect(viewport.scrollLeft).toBeCloseTo(180 * Math.exp(.5) - 80);
+  });
+
+  it('pans with a captured pointer and stops after cancellation', () => {
+    const { fixture, viewport } = viewer();
+    let captured: number | null = null;
+    Object.defineProperties(viewport, {
+      setPointerCapture: { value: (id: number) => captured = id },
+      hasPointerCapture: { value: (id: number) => captured === id },
+      releasePointerCapture: { value: () => captured = null },
+    });
+    const pointer = (type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, { button: 0, clientX: x, clientY: y, cancelable: true });
+      Object.defineProperties(event, { pointerId: { value: 1 }, isPrimary: { value: true } });
+      viewport.dispatchEvent(event);
+    };
+    viewport.scrollLeft = 200;
+    viewport.scrollTop = 300;
+    pointer('pointerdown', 100, 100);
+    pointer('pointermove', 60, 70);
+    fixture.detectChanges();
+    expect(viewport.scrollLeft).toBe(240);
+    expect(viewport.scrollTop).toBe(330);
+    expect(viewport.classList.contains('is-panning')).toBe(true);
+    pointer('pointercancel', 60, 70);
+    pointer('pointermove', 20, 20);
+    fixture.detectChanges();
+    expect(captured).toBeNull();
+    expect(viewport.scrollTop).toBe(330);
+    expect(viewport.classList.contains('is-panning')).toBe(false);
+  });
+
   it('centers evidence inside the image viewport without moving ancestors', () => {
     const fixture = TestBed.createComponent(SourceImage);
     const shell = document.createElement('div');

@@ -145,6 +145,15 @@
       "COMPLETED": "Výsledek zpracován"
     }
   },
+  "imageViewer": {
+    "controls": "Ovládání obrázku",
+    "zoom": "Přiblížení",
+    "zoomIn": "Přiblížit",
+    "zoomOut": "Oddálit",
+    "fitWidth": "Přizpůsobit šířce (100 %)",
+    "fitPage": "Zobrazit celou stránku",
+    "help": "Obrázek posunete tažením myši nebo šipkami. Přiblížení: Ctrl + kolečko myši nebo klávesy + a −. Klávesa 0 přizpůsobí obrázek šířce."
+  },
   "sourceEvidence": {
     "show": "Zobrazit v obrázku",
     "region": "Oblast, ze které byla hodnota vyčtena",

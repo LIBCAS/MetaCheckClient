@@ -1,7 +1,26 @@
-<div class="source-image">
-  <img [src]="src()" [alt]="alt()" (load)="imageLoaded()" />
-  @if (box(); as box) {
-    <div class="source-region" role="img" [attr.aria-label]="'sourceEvidence.region' | translate"
-      [style.left.%]="box.x" [style.top.%]="box.y" [style.width.%]="box.width" [style.height.%]="box.height"></div>
-  }
+<ng-template #controls>
+<div class="image-controls" role="group" [attr.aria-label]="'imageViewer.controls' | translate">
+  <button mat-icon-button type="button" class="zoom-out" [disabled]="!loaded() || zoom() <= .1" (click)="zoomBy(.8)"
+    [attr.aria-label]="'imageViewer.zoomOut' | translate" [matTooltip]="'imageViewer.zoomOut' | translate"><mat-icon>zoom_out</mat-icon></button>
+  <output aria-live="polite" [attr.aria-label]="'imageViewer.zoom' | translate">{{ zoomPercent() }} %</output>
+  <button mat-icon-button type="button" class="zoom-in" [disabled]="!loaded() || zoom() >= 8" (click)="zoomBy(1.25)"
+    [attr.aria-label]="'imageViewer.zoomIn' | translate" [matTooltip]="'imageViewer.zoomIn' | translate"><mat-icon>zoom_in</mat-icon></button>
+  <button mat-icon-button type="button" class="fit-width" [disabled]="!loaded()" (click)="fitWidth()"
+    [attr.aria-label]="'imageViewer.fitWidth' | translate" [matTooltip]="'imageViewer.fitWidth' | translate"><mat-icon>swap_horiz</mat-icon></button>
+  <button mat-icon-button type="button" class="fit-page" [disabled]="!loaded()" (click)="fitPage()"
+    [attr.aria-label]="'imageViewer.fitPage' | translate" [matTooltip]="'imageViewer.fitPage' | translate"><mat-icon>fit_screen</mat-icon></button>
+</div>
+</ng-template>
+@if (!externalControls()) { <ng-container [ngTemplateOutlet]="controls" /> }
+<div #viewport class="image-viewport" [class.is-panning]="panning()" tabindex="0" role="region"
+  [attr.aria-label]="alt()" [attr.aria-description]="'imageViewer.help' | translate"
+  (wheel)="wheel($event)" (keydown)="keydown($event)" (pointerdown)="startPan($event)" (pointermove)="pan($event)"
+  (pointerup)="endPan($event)" (pointercancel)="endPan($event)" (lostpointercapture)="endPan($event)">
+  <div class="source-image" [style.width.%]="zoom() * 100">
+    <img #image [src]="src()" [alt]="alt()" draggable="false" (load)="imageLoaded()" />
+    @if (box(); as box) {
+      <div class="source-region" role="img" [attr.aria-label]="'sourceEvidence.region' | translate"
+        [style.left.%]="box.x" [style.top.%]="box.y" [style.width.%]="box.width" [style.height.%]="box.height"></div>
+    }
+  </div>
 </div>

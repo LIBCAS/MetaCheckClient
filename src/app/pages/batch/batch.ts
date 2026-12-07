@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -85,6 +86,7 @@ type ObjectViewType = 'list' | 'images' | 'structure';
     BulkObjectEdit,
     BatchStructureView,
     SourceImage,
+    NgTemplateOutlet,
     ProtectedImage,
     NdkEditor,
     TranslatePipe
@@ -107,6 +109,7 @@ export class Batch implements OnInit, OnDestroy {
   });
 
   protected readonly structureEditor = viewChild(BatchStructureView);
+  protected readonly imageViewer = viewChild(SourceImage);
   @ViewChild(BulkPageEdit) private bulkEditor?: BulkPageEdit;
   @ViewChild(BulkObjectEdit) private bulkObjectEditor?: BulkObjectEdit;
 

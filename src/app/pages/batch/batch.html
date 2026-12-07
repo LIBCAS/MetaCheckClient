@@ -297,10 +297,11 @@
 
         <as-split-area [size]="34" [minSize]="24">
           <div class="app-fxLayout app-column app-fill">
-            <div class="app-fxLayout app-row app-center-v app-toolbar app-pr-2">
+            <div class="app-fxLayout app-row app-center-v app-toolbar app-pr-2 image-toolbar">
               <div class="app-fxFlex">
                 <strong>{{ 'batchDetail.image' | translate }}</strong>
               </div>
+              <ng-container [ngTemplateOutlet]="imageViewer()?.controls() ?? null" />
               <div>
                 {{ 'batchDetail.field.model' | translate }}: <strong>{{ objectModelKey(imageObject()?.model, imageObject()?.uuid) | translate }}</strong>
               </div>
@@ -326,14 +327,14 @@
                 </mat-card>
               }
               @if (imageUrl(); as imageUrl) {
-                <div class="app-img-viewer app-oa-y" #imageScroll>
+                <div class="app-img-viewer">
                   @if (sourceEvidence(); as source) {
                     <div class="source-caption" role="status">
                       <span>{{ (source.x !== null ? 'sourceEvidence.region' : 'sourceEvidence.pageOnly') | translate }}: {{ source.pageId }}</span>
                       <button mat-button type="button" (click)="sourceEvidence.set(null)">{{ 'sourceEvidence.clear' | translate }}</button>
                     </div>
                   }
-                  <app-source-image [src]="imageUrl" [alt]="'batchDetail.a11y.objectImage' | translate: { uuid: imageObject()?.uuid }" [evidence]="sourceEvidence()" [scrollContainer]="imageScroll" />
+                  <app-source-image [src]="imageUrl" [externalControls]="true" [alt]="'batchDetail.a11y.objectImage' | translate: { uuid: imageObject()?.uuid }" [evidence]="sourceEvidence()" />
                 </div>
               } @else if (selectedObject() && !selectedObjectHasImage()) {
                 <mat-card class="app-alert app-warn app-clean-border" appearance="outlined">

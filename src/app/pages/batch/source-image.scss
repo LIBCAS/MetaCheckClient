@@ -1,4 +1,12 @@
-:host { display: block; width: 100%; align-self: start; }
+:host { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; width: 100%; }
+.image-controls { display: flex; align-items: center; flex-wrap: wrap; flex: 0 0 auto; gap: 4px; color: var(--mat-sys-primary); }
+.image-controls button { --mat-icon-button-touch-target-size: 30px; --mat-icon-button-state-layer-size: 30px; width: 30px; height: 30px; padding: 5px; }
+.image-controls button:not(:disabled) { color: var(--mat-sys-primary); }
+.image-controls mat-icon { width: 20px; height: 20px; font-size: 20px; }
+output { min-width: 4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.image-viewport { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; cursor: grab; touch-action: none; user-select: none; }
+.image-viewport:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: -2px; }
+.image-viewport.is-panning { cursor: grabbing; }
 .source-image { position: relative; width: 100%; }
 img { display: block; width: 100%; height: auto; }
 .source-region { position: absolute; box-sizing: border-box; border: 3px solid #d32f2f; outline: 1px solid #fff; background: rgb(255 215 0 / 15%); pointer-events: none; }

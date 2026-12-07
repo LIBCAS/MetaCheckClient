@@ -145,6 +145,15 @@
       "COMPLETED": "Result imported"
     }
   },
+  "imageViewer": {
+    "controls": "Image controls",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitWidth": "Fit to width (100%)",
+    "fitPage": "Show the entire page",
+    "help": "Drag the image or use the arrow keys to pan. Zoom with Ctrl + mouse wheel or the + and − keys. Press 0 to fit the image to the width."
+  },
   "sourceEvidence": {
     "show": "Show in image",
     "region": "Region where the value was extracted",
