@@ -5,7 +5,7 @@ import { firstValueFrom, of, Subject } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { Batch } from './batch';
 import { AppStateService } from '../../services/app-state.service';
-import { MetadataResponse, MetacheckApiService } from '../../services/metacheck-api.service';
+import { MetadataResponse, MetacheckApiService, UpdateObjectMetadataForm } from '../../services/metacheck-api.service';
 
 const XML = '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo ID="T"><title>Original</title></titleInfo></mods>';
 
@@ -13,8 +13,10 @@ describe('pending edit panels', () => {
   function setup(model = 'volume', hierarchy?: string) {
     const pending = new Subject<MetadataResponse>();
     const finishResponses: Subject<{ message: string }>[] = [];
+    const downloads: { batchId: number; response: Subject<Blob> }[] = [];
     let reads = 0;
     let writes = 0;
+    const savedMetadata: UpdateObjectMetadataForm[] = [];
     TestBed.configureTestingModule({
       imports: [Batch], providers: [
         provideRouter([]), provideTranslateService({ lang: 'en', fallbackLang: 'en' }),
@@ -26,6 +28,11 @@ describe('pending edit panels', () => {
             finishResponses.push(response);
             return response;
           },
+          downloadBatch: (batchId: number) => {
+            const response = new Subject<Blob>();
+            downloads.push({ batchId, response });
+            return response;
+          },
           listObjects: () => of([{ uuid: 'root', model }]),
           getBatchStructure: () => of({ revision: 'r1', elements: [
             { id: 'root', type: model, hierarchy, parent_id: null, allowedChildren: ['chapter'], canDelete: false },
@@ -33,7 +40,7 @@ describe('pending edit panels', () => {
             { id: 'c2', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
           ] }),
           getObjectMetadata: () => { reads++; return of({ uuid: 'root', model, mods: XML }); },
-          updateObjectMetadata: () => { writes++; return pending; },
+          updateObjectMetadata: (form: UpdateObjectMetadataForm) => { writes++; savedMetadata.push(form); return pending; },
         } },
       ],
     });
@@ -41,13 +48,88 @@ describe('pending edit panels', () => {
     const fixture = TestBed.createComponent(Batch);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    return { fixture, element, pending, finishResponses, counts: () => ({ reads, writes }) };
+    return { fixture, element, pending, finishResponses, downloads, savedMetadata, counts: () => ({ reads, writes }) };
   }
   function editTitle(element: HTMLElement, value: string) {
     const input = element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!;
     input.value = value;
     input.dispatchEvent(new Event('input'));
   }
+
+  it('prevents duplicate downloads, reports failures and allows retrying after completion', async () => {
+    const { fixture, element, downloads } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const button = element.querySelector<HTMLButtonElement>('.download-batch')!;
+    expect(button.disabled).toBe(false);
+    button.click();
+    fixture.detectChanges();
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0].batchId).toBe(1);
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(downloads).toHaveLength(1);
+    downloads[0].response.error(new Error('Download failed'));
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('batchDownload.error');
+    TestBed.inject(AppStateService).setCurrentBatch({ batchId: 1, state: 'EDITED', path: 'batch' });
+    fixture.detectChanges();
+    button.click();
+    fixture.detectChanges();
+    expect(downloads).toHaveLength(2);
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(TestBed.inject(AppStateService).currentBatch()?.state).toBe('EDITED');
+  });
+
+  it('blocks downloading while the editor has unsaved changes', async () => {
+    const { fixture, element, downloads } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    editTitle(element, 'Unsaved title');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const button = element.querySelector<HTMLButtonElement>('.download-batch')!;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(downloads).toHaveLength(0);
+  });
+
+  it('saves the XML draft through the metadata action and blocks saving malformed XML', async () => {
+    const { fixture, element, pending, savedMetadata } = setup();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('mat-button-toggle[value=xml] button')!.click();
+    fixture.detectChanges();
+    const textarea = element.querySelector<HTMLTextAreaElement>('app-xml-editor textarea')!;
+    textarea.value = '<mods>';
+    textarea.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const save = element.querySelector<HTMLButtonElement>('.save-metadata-button')!;
+    expect(save.disabled).toBe(true);
+    save.click();
+    expect(savedMetadata).toHaveLength(0);
+    const xml = XML.replace('Original', 'XML title');
+    textarea.value = xml;
+    textarea.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(save.disabled).toBe(false);
+    save.click();
+    fixture.detectChanges();
+    expect(savedMetadata).toEqual([{ batchId: 1, pid: 'root', metadata: { uuid: 'root', model: 'volume', mods: xml } }]);
+    expect(textarea.readOnly).toBe(true);
+    expect(save.disabled).toBe(true);
+    pending.next({ uuid: 'root', model: 'volume', mods: xml });
+    pending.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(textarea.value).toBe(xml);
+    expect(textarea.readOnly).toBe(false);
+    expect(save.disabled).toBe(true);
+    expect(element.querySelector<HTMLButtonElement>('.finish-batch')!.disabled).toBe(false);
+  });
 
   it('selects the periodical title form from structure even in the image view', async () => {
     const { fixture, element } = setup('title', 'periodical');

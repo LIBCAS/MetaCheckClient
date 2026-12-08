@@ -113,6 +113,10 @@ export class BatchStructureView {
   protected readonly rows = computed(() => this.allRows().filter(
     row => !row.ancestors.some(id => this.collapsed().has(id))));
   private readonly objectById = computed(() => new Map(this.objects().map(object => [object.uuid.replace(/^uuid:/, ''), object])));
+  protected isRepresentativePage(id: string): boolean {
+    return this.objectById().get(id.replace(/^uuid:/, ''))?.elementsInfoResponse
+      ?.some(field => field.field === 'genre' && field.value === 'reprePage') ?? false;
+  }
   private readonly labelRevision = signal(0);
   private readonly labelMetadata = signal<ReadonlyMap<string, string | null>>(new Map());
   private readonly translator = inject(TranslateService);

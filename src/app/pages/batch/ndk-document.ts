@@ -264,7 +264,7 @@ export class NdkDocument {
 
   // Saving a draft validates edited fields, including fields in newly materialized groups.
   // Required fields are checked only for full validation, not when saving a draft.
-  valid(definitions: readonly NdkDefinition[], parentId = 'root', mode: 'all' | 'changes' = 'all'): boolean {
+  valid(definitions: readonly NdkDefinition[], parentId = 'root', mode: 'all' | 'changes' | 'values' = 'all'): boolean {
     for (const definition of definitions) {
       for (const binding of this.instances(definition, parentId)) {
         if (this.isRemoved(binding)) continue;

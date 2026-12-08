@@ -60,7 +60,7 @@ import { BulkObjectEdit } from './bulk-object-edit';
 import { NdkEdit, NdkEditor } from './ndk-editor';
 import { NDK_DEFINITIONS } from './ndk-definitions.generated';
 import { ndkObjectContext, resolveNdkModel } from './ndk-profile';
-import { proarcObjectLabel } from './proarc-object-label';
+import { proarcObjectLabel, proarcPageLabel } from './proarc-object-label';
 
 type ObjectViewType = 'list' | 'images' | 'structure';
 
@@ -188,6 +188,26 @@ export class Batch implements OnInit, OnDestroy {
     const metadata = this.metadata();
     return metadata ? ndkObjectContext(metadata.uuid, metadata.model, this.structureElements()) : null;
   });
+  protected readonly selectedObjectLabel = computed(() => {
+    this.translator.currentLang();
+    const object = this.selectedObject();
+    if (!object) return '-';
+    const id = object.uuid.replace(/^uuid:/, '');
+    const nodes = this.structureElements();
+    const context = ndkObjectContext(object.uuid, object.model, nodes);
+    const model = resolveNdkModel(context.model, context.hierarchy);
+    const metadata = this.metadata();
+    const xml = metadata?.uuid.replace(/^uuid:/, '') === id
+      ? metadata.mods : this.thumbnailMetadata().get(id) ?? null;
+    const label = model === 'page'
+      ? proarcPageLabel(
+          String(this.objectElementValue(object, 'pageNumber') ?? ''),
+          String(this.objectElementValue(object, 'pageType') ?? ''),
+          type => this.translator.instant(`proarc.pageType.${type}`),
+        )
+      : xml !== null ? proarcObjectLabel(xml, model) : String(this.objectElementValue(object, 'title') ?? '').trim();
+    return label || nodes.find(node => node.id.replace(/^uuid:/, '') === id)?.title?.trim() || '-';
+  });
   protected readonly metadataRows = signal<readonly ModsMetadataRow[]>([]);
   protected readonly metadataDraft = signal<string | null>(null);
   protected readonly metadataFormValid = signal(true);
@@ -202,6 +222,14 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly savingMetadata = signal(false);
   protected readonly retrying = signal(false);
   protected readonly finishing = signal(false);
+  protected readonly downloading = signal(false);
+  protected readonly downloadError = signal<string | null>(null);
+  protected readonly canDownload = computed(() => {
+    const state = this.currentBatch()?.state;
+    return (state === 'GENERATED' || state === 'EDITING' || state === 'EDITED')
+      && !this.downloading() && !this.pendingChanges() && !this.anySaving()
+      && !this.loadingObjects() && !this.loadingMetadata();
+  });
   private readonly confirmingFinish = signal(false);
   protected readonly finishSucceeded = signal(false);
   protected readonly canFinish = computed(() => this.metadataEditable() && !this.confirmingFinish() && !this.pendingChanges()
@@ -312,6 +340,36 @@ export class Batch implements OnInit, OnDestroy {
     this.api.restartBatch(batch.batchId).pipe(finalize(() => this.retrying.set(false))).subscribe({
       next: updated => { this.appState.setCurrentBatch(updated); },
       error: (error: unknown) => this.error.set(this.describeError(error)),
+    });
+  }
+
+  protected downloadBatch(): void {
+    const batch = this.currentBatch();
+    if (batch?.batchId == null || !this.canDownload()) return;
+    const batchId = batch.batchId;
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`
+      + `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const folder = this.pathName(batch.path).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
+    const filename = `${batchId}-${timestamp}-${folder}.json`;
+    this.downloading.set(true);
+    this.downloadError.set(null);
+    this.api.downloadBatch(batchId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.downloading.set(false)),
+    ).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => this.downloadError.set(this.translator.instant('batchDownload.error')),
     });
   }
 

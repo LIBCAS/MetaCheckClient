@@ -24,6 +24,13 @@
     "unavailable": "Sign-in is temporarily unavailable. Please try again.",
     "forbidden": "You do not have permission for this operation. Ask an administrator to check your role or use another account."
   },
+  "batchDownload": {
+    "action": "Download file",
+    "downloading": "Downloading…",
+    "hint": "Downloads the complete current batch JSON including saved changes.",
+    "unsavedHint": "Save or discard pending changes before downloading the file.",
+    "error": "Could not download the batch file. Please try again."
+  },
   "batchFinish": {
     "completed": "Batch editing has already been completed.",
     "error": "The batch could not be completed.",
@@ -112,6 +119,7 @@
     "field": {
       "batchId": "Batch ID",
       "createDate": "Created",
+      "engine": "Engine used",
       "log": "Log",
       "path": "Path",
       "proarcBatchId": "ProArc batch ID",
@@ -340,6 +348,8 @@
       "viewMode": "Form view",
       "simpleForm": "Simple form",
       "fullForm": "Full form",
+      "xmlEditor": "MODS XML editor",
+      "invalidXml": "Invalid MODS XML. Correct the syntax and ensure the root element is mods in the http://www.loc.gov/mods/v3 namespace. DOCTYPE is not allowed. Fix the XML before saving or returning to the form.",
       "help": "Field help",
       "required": "Complete this required field.",
       "unsupportedModel": "No ProArc form is available for model {{model}} (hierarchy {{hierarchy}})."

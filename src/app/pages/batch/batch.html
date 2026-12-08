@@ -26,13 +26,18 @@
           </button>
         }
         @if (currentBatch()?.state === 'GENERATED' || currentBatch()?.state === 'EDITING') {
-          <button matButton="filled" type="button" class="finish-batch" [matTooltip]="'batchFinish.hint' | translate" matTooltipPosition="above" [disabled]="!canFinish()" (click)="finishBatch()">
+          <button matButton="outlined" type="button" class="finish-batch" [matTooltip]="'batchFinish.hint' | translate" matTooltipPosition="above" [disabled]="!canFinish()" (click)="finishBatch()">
             <mat-icon>done_all</mat-icon>{{ (finishing() ? 'batchFinish.finishing' : 'batchFinish.action') | translate }}
           </button>
         } @else if (currentBatch()?.state === 'EDITED') {
           <span class="app-fxLayout app-row app-center-v app-gap-2 batch-edit-completed" role="status">
             <mat-icon aria-hidden="true">done_all</mat-icon>{{ 'batchFinish.completed' | translate }}
           </span>
+        }
+        @if (currentBatch()?.state === 'GENERATED' || currentBatch()?.state === 'EDITING' || currentBatch()?.state === 'EDITED') {
+          <button matButton="outlined" type="button" class="download-batch" [disabled]="!canDownload()" (click)="downloadBatch()" [matTooltip]="(pendingChanges() ? 'batchDownload.unsavedHint' : 'batchDownload.hint') | translate">
+            <mat-icon aria-hidden="true">download</mat-icon>{{ (downloading() ? 'batchDownload.downloading' : 'batchDownload.action') | translate }}
+          </button>
         }
         <button matButton="filled" [disabled]="anySaving()" (click)="refreshObjects()">{{ 'common.refresh' | translate }}</button>
       </div>
@@ -47,6 +52,8 @@
         </mat-card-content>
       </mat-card>
     }
+    @if (downloadError()) { <p role="alert">{{ downloadError() }}</p> }
+    @if (downloading()) { <p role="status">{{ 'batchDownload.downloading' | translate }}</p> }
     @if (finishSucceeded()) { <p role="status" class="finish-success">{{ 'batchFinish.success' | translate }}</p> }
     @if (structureDirty()) {
       <div class="pending-banner" role="status">
@@ -244,26 +251,29 @@
             <p role="status">{{ 'batchDetail.bulk.sameModelRequired' | translate }}</p>
           } @else {
             <div class="app-fxLayout app-column app-fill">
-            <div class="app-fxLayout app-row app-center-v app-toolbar">
-              <div class="app-fxFlex">
-                {{ 'batchDetail.metadata' | translate }}:
-                @if (metadata()) {
-                  <strong>{{ 'batchDetail.fieldCount' | translate: { count: metadataRows().length } }}</strong>
+            <div class="app-fxLayout app-row app-center-v app-toolbar metadata-toolbar">
+              <div class="app-fxFlex metadata-summary">
+                @if (selectedObject(); as object) {
+                  <strong class="metadata-object-label" [title]="selectedObjectLabel()">{{ selectedObjectLabel() }}</strong>
+                  <span class="app-pipe"></span>
+                  <span class="metadata-model" [title]="objectModelKey(object.model, object.uuid) | translate">{{ objectModelKey(object.model, object.uuid) | translate }}</span>
+                  <span class="app-pipe"></span>
+                  <span class="metadata-confidence">
+                    <app-confidence-indicator [level]="confidenceRowClass(object.percentage, object.provenanceCounts)" [hint]="confidenceHint(object)" />
+                    <strong>{{ formatObjectConfidence(object) }}</strong>
+                  </span>
+                } @else {
+                  {{ 'batchDetail.metadata' | translate }}
                 }
               </div>
-              <div>
+              <div class="metadata-actions">
                 <button mat-icon-button type="button" class="refresh-metadata-button" [disabled]="savingMetadata() || loadingMetadata()" [attr.aria-label]="'common.refresh' | translate" [title]="'common.refresh' | translate" (click)="refreshMetadata()"><mat-icon>sync</mat-icon></button>
                 <button mat-icon-button type="button" class="save-metadata-button" [class.is-active]="metadataDirty()" [disabled]="!metadataDirty() || !metadataEditable() || !metadataFormValid() || savingMetadata() || loadingMetadata()" [attr.aria-label]="'batchDetail.actions.saveMetadata' | translate" [title]="'batchDetail.actions.saveMetadata' | translate" (click)="saveMetadata()">
                   <mat-icon>save</mat-icon>
                 </button>
               </div>
             </div>
-            <div class="app-fxLayout app-row app-center-v app-toolbar app-desc">
-              <span>
-                {{ selectedObject()?.uuid }}<span class="app-pipe"></span>{{ objectModelKey(selectedObject()?.model, selectedObject()?.uuid) | translate }}<span class="app-pipe"></span><app-confidence-indicator [level]="confidenceRowClass(selectedObject()?.percentage, selectedObject()?.provenanceCounts)" [hint]="confidenceHint(selectedObject())" /> <strong>{{ formatObjectConfidence(selectedObject()) }}</strong>
-              </span>
-            </div>
-            <div class="app-fxFlex app-oh">
+            <div class="app-fxFlex app-oh metadata-content">
               @if (loadingMetadata() || savingMetadata()) {
                 <mat-progress-bar mode="indeterminate" [attr.aria-label]="'batchDetail.a11y.loadingMetadata' | translate" />
               }
@@ -275,7 +285,7 @@
                 </mat-card>
               }
               @if (metadata(); as metadata) {
-                <div class="app-maxh-100 app-oa-y">
+                <div class="metadata-editor-container">
                   <app-ndk-editor [mods]="metadata.mods" [model]="metadata.model"
                     [objectId]="metadata.uuid"
                     [hierarchy]="metadataContext()?.hierarchy ?? null"

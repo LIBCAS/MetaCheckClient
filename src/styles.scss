@@ -5,6 +5,7 @@
 @use 'scss/app-flex-layout';
 @use 'scss/app-global';
 @use 'scss/app-mat-override';
+@use 'scss/mods-xml-editor';
 
 
 
@@ -16,3 +17,24 @@
 .ndk-field-tooltip .mat-mdc-tooltip-surface,
 .confidence-tooltip .mat-mdc-tooltip-surface,
 .thumbnail-tooltip .mat-mdc-tooltip-surface { white-space: pre-line; max-width: min(420px, 85vw); overflow-wrap: anywhere; text-align: start; }
+
+// Engine descriptions and options are rendered outside the import component.
+.engine-help-tooltip .mat-mdc-tooltip-surface {
+  max-width: min(42rem, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 16px 20px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.mat-mdc-select-panel.engine-select-panel {
+  max-height: calc(100dvh - 160px);
+}
+
+.engine-select-panel .mat-mdc-option {
+  min-height: 40px;
+}

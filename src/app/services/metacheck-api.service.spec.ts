@@ -36,6 +36,15 @@ describe('MetacheckApiService', () => {
     request.flush({ message: 'Batch was marked as done.' });
   });
 
+  it('downloads the complete batch as a blob through the HTTP client', () => {
+    const blob = new Blob(['{"elements":[],"custom":"preserved"}'], { type: 'application/json' });
+    service.downloadBatch(42).subscribe(value => expect(value).toBe(blob));
+    const request = http.expectOne('/api/rest/v1/batch/42/download');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.responseType).toBe('blob');
+    request.flush(blob);
+  });
+
   it('updates hierarchy with JSON including revision and a new logical node', () => {
     const structure = { revision: 'r1', elements: [{ id: 'new', type: 'chapter', parent_id: 'root', title: 'Chapter' }] };
     service.updateBatchStructure(42, structure).subscribe();

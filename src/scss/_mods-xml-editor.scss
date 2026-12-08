@@ -1,0 +1,12 @@
+@use 'sass:meta';
+
+.mods-xml-editor {
+  // Match ProArc's XML grammar and Atom One Light theme, scoped to this editor.
+  @include meta.load-css('highlight.js/styles/atom-one-light.css');
+
+  // Retain the theme's hues with AA contrast for small editor text.
+  .hljs-comment { color: #686b77; }
+  .hljs-name { color: #c23e34; }
+  .hljs-string, .hljs-meta .hljs-string { color: #3b783a; }
+  .hljs-meta, .hljs-symbol { color: #2d62ca; }
+}

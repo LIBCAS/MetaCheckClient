@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -11,10 +11,11 @@ import { finalize } from 'rxjs';
 
 import { Engine, MetacheckApiService } from '../../services/metacheck-api.service';
 import { MatFormFieldModule } from "@angular/material/form-field";
-import { MatSelect, MatSelectModule } from "@angular/material/select";
-import { FormsModule } from '@angular/forms';
+import { MatSelectModule } from '@angular/material/select';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { engineDescription } from './engine-description';
 
 interface FolderFlatTreeNode {
   name: string;
@@ -30,7 +31,7 @@ interface FolderFlatTreeNode {
 @Component({
   selector: 'app-import',
   imports: [
-    FormsModule,
+    ReactiveFormsModule,
     MatButtonModule,
     MatCardModule,
     MatIconModule,
@@ -61,7 +62,20 @@ export class Import implements OnInit {
   protected readonly hasChild = (_: number, node: FolderFlatTreeNode): boolean => node.expandable;
 
   protected readonly engines = signal<Engine[]>([]);
-  selectedEngine: Engine | null = null;
+  protected readonly selectedEngineControl = new FormControl<Engine | null>(null);
+  protected readonly selectedEngine = toSignal(this.selectedEngineControl.valueChanges, {
+    initialValue: this.selectedEngineControl.value,
+  });
+  protected readonly engineOptions = computed(() => {
+    const language = this.translator.currentLang() ?? 'cs';
+    return this.engines().map((engine) => ({
+      engine,
+      description: engineDescription(engine.description, language),
+    }));
+  });
+  protected readonly selectedEngineDescription = computed(() =>
+    engineDescription(this.selectedEngine()?.description ?? null, this.translator.currentLang() ?? 'cs'),
+  );
 
   ngOnInit(): void {
     this.loadRootFolders();
@@ -281,7 +295,7 @@ export class Import implements OnInit {
     this.api
       .addNewBatch({
         path: this.selectedPath()!,
-        engine: this.selectedEngine?.name
+        engine: this.selectedEngine()?.name
       })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({

@@ -88,7 +88,7 @@ export class Batches implements OnInit {
   private readonly translator = inject(TranslateService);
 
   protected readonly displayedColumns = computed(() => {
-    const columns = ['path', 'state'];
+    const columns = ['path', 'state', 'engine'];
 
     if (this.appState.clientConfig()?.standaloneApp !== true) {
       columns.push('proarcBatchId');

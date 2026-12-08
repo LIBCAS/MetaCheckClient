@@ -1,0 +1,436 @@
+> Building...
+√ Building...
+Initial chunk files | Names         |  Raw size
+main.js             | main          |  73.20 kB | 
+styles.css          | styles        |  38.86 kB | 
+chunk-BSSAMSDH.js   | -             |   7.21 kB | 
+chunk-R7WS4ZK4.js   | -             |   1.35 kB | 
+
+                    | Initial total | 120.63 kB
+
+Lazy chunk files    | Names         |  Raw size
+chunk-6HSG2ANP.js   | batch         |   2.96 MB | 
+chunk-HZE5PJFT.js   | batches       |  62.56 kB | 
+chunk-WSPZUAWA.js   | import        |  29.90 kB | 
+chunk-CRG3PMF3.js   | -             |   4.59 kB | 
+
+Application bundle generation complete. [6.006 seconds] - 2026-12-08T09:56:21.793Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  ➜  Local:   http://localhost:4200/
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+main.js             | main   | 73.20 kB | 
+
+Lazy chunk files    | Names  | Raw size
+chunk-NZX37AUM.js   | import | 29.20 kB | 
+
+Application bundle generation complete. [3.219 seconds] - 2026-12-08T10:00:46.348Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+main.js             | main   | 73.20 kB | 
+styles.css          | styles | 39.23 kB | 
+
+Lazy chunk files    | Names  | Raw size
+chunk-5V2YYMGW.js   | import | 28.25 kB | 
+
+Application bundle generation complete. [2.126 seconds] - 2026-12-08T10:00:48.492Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+styles.css          | styles | 39.28 kB | 
+
+Application bundle generation complete. [0.658 seconds] - 2026-12-08T10:01:36.442Z
+
+Stylesheet update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.20 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-MD5UGVMS.js   | batch |  2.97 MB | 
+
+Application bundle generation complete. [1.385 seconds] - 2026-12-08T10:08:02.729Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+
+No output file changes.
+
+Application bundle generation complete. [0.009 seconds] - 2026-12-08T10:08:03.108Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.20 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-ZLFTKFRL.js   | batch |  2.97 MB | 
+
+Application bundle generation complete. [0.964 seconds] - 2026-12-08T10:08:30.686Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.20 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-K23LV2IV.js   | batch |  2.97 MB | 
+
+Application bundle generation complete. [0.878 seconds] - 2026-12-08T10:08:31.611Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.20 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-RLBFVH7Y.js   | batch |  2.97 MB | 
+
+Application bundle generation complete. [0.985 seconds] - 2026-12-08T10:08:32.723Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.20 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-7SWEWPHL.js   | batch |  2.97 MB | 
+
+Application bundle generation complete. [1.363 seconds] - 2026-12-08T10:09:19.684Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Application bundle generation complete. [0.757 seconds] - 2026-12-08T10:13:35.191Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-5WLMHQGV.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [5.501 seconds] - 2026-12-08T10:14:14.526Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+styles.css          | styles | 41.18 kB | 
+
+Application bundle generation complete. [0.871 seconds] - 2026-12-08T10:14:15.410Z
+
+Stylesheet update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-26UU2NJ7.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.048 seconds] - 2026-12-08T10:14:55.680Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+styles.css          | styles | 41.26 kB | 
+
+Application bundle generation complete. [0.509 seconds] - 2026-12-08T10:14:56.197Z
+
+Stylesheet update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-CV67Z4VZ.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [0.856 seconds] - 2026-12-08T10:19:01.868Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-N46ABHZY.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.023 seconds] - 2026-12-08T10:19:03.042Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-DB7A2DXE.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [0.681 seconds] - 2026-12-08T10:19:03.730Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-7E2I4J27.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.865 seconds] - 2026-12-08T10:19:05.900Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-2HM5FYNN.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.659 seconds] - 2026-12-08T10:19:07.566Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-XA5G2WFH.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [0.533 seconds] - 2026-12-08T10:21:25.558Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-EFIZ5CTL.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [0.924 seconds] - 2026-12-08T10:21:26.960Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-67IUODIP.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.097 seconds] - 2026-12-08T10:21:28.144Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-VYWYVNVK.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.135 seconds] - 2026-12-08T10:23:56.086Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-JIVKA5QZ.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.699 seconds] - 2026-12-08T10:23:57.794Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-UB6OIMXP.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.916 seconds] - 2026-12-08T10:26:11.470Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-ZQXXSMHI.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.842 seconds] - 2026-12-08T10:26:13.320Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-ANTGA3NW.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.749 seconds] - 2026-12-08T10:27:47.454Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-U2IMU7JF.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.494 seconds] - 2026-12-08T10:27:48.956Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-CORIE3L5.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.323 seconds] - 2026-12-08T10:27:50.289Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-TSDBGZWM.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.409 seconds] - 2026-12-08T10:27:51.707Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-GEXJVHOH.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [0.730 seconds] - 2026-12-08T10:30:37.862Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-WXC3HDFS.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.286 seconds] - 2026-12-08T10:30:39.433Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-DNA7NHQW.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [0.635 seconds] - 2026-12-08T10:30:59.001Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-BE2UJZ7U.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.217 seconds] - 2026-12-08T10:31:44.130Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-ZINIWZV2.js   | batch |  2.98 MB | 
+
+Application bundle generation complete. [1.852 seconds] - 2026-12-08T10:35:30.010Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names   | Raw size
+main.js             | main    | 73.23 kB | 
+chunk-LAG3EUVV.js   | -       |  7.33 kB | 
+
+Lazy chunk files    | Names   | Raw size
+chunk-2ZS2RSUP.js   | batch   |  2.98 MB | 
+chunk-GV4PX2AQ.js   | batches | 62.56 kB | 
+chunk-4QRYW2EB.js   | import  | 28.25 kB | 
+
+Application bundle generation complete. [5.974 seconds] - 2026-12-08T10:36:27.785Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-HVHFYJM2.js   | batch |  2.99 MB | 
+
+Application bundle generation complete. [1.859 seconds] - 2026-12-08T10:36:29.654Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 73.23 kB | 
+
+Lazy chunk files    | Names | Raw size
+chunk-45R5SX62.js   | batch |  2.99 MB | 
+
+Application bundle generation complete. [1.610 seconds] - 2026-12-08T10:51:10.010Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+
+No output file changes.
+
+Application bundle generation complete. [0.010 seconds] - 2026-12-08T10:53:42.886Z
+
+Page reload sent to client(s).

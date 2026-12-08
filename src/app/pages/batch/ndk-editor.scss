@@ -1,4 +1,18 @@
 ﻿:host { display: block; min-width: 0; }
+:host(.xml-mode) {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+:host(.xml-mode) .ndk-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+:host(.xml-mode) .ndk-profile { flex-shrink: 0; }
+:host(.xml-mode) app-xml-editor { flex: 1; min-height: 0; }
 .ndk-editor {
   // ProArc uses a neutral canvas with white, bordered metadata panels.
   --ndk-panel-background: #fff;
@@ -23,6 +37,37 @@
   background: var(--ndk-panel-background);
 }
 .ndk-profile strong { font-size: 14px; font-weight: 600; }
-.ndk-profile mat-form-field { width: 180px; }
-.form-view-toggle { flex-wrap: wrap; max-width: 100%; }
+.form-view-toggle.mat-button-toggle-group {
+  --mat-button-toggle-height: 32px;
+  --mat-button-toggle-shape: 999px;
+  --mat-button-toggle-divider-color: transparent;
+  --mat-button-toggle-background-color: transparent;
+  --mat-button-toggle-text-color: var(--mat-sys-primary);
+  --mat-button-toggle-selected-state-background-color: var(--mat-sys-primary);
+  --mat-button-toggle-selected-state-text-color: var(--mat-sys-on-primary);
+  --mat-button-toggle-state-layer-color: var(--mat-sys-primary);
+  --mat-button-toggle-label-text-weight: 600;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #edf3f4;
+}
+.form-view-toggle .mat-button-toggle {
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.form-view-toggle .mat-button-toggle-checked {
+  --mat-button-toggle-state-layer-color: var(--mat-sys-on-primary);
+}
+.form-view-toggle .mat-button-toggle:focus-within {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+.form-view-toggle .mat-button-toggle-checked:focus-within {
+  outline-color: var(--mat-sys-on-primary);
+}
 [role='alert'] { color: var(--mat-sys-error, #b3261e); }

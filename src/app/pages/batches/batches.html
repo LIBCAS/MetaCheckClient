@@ -110,6 +110,11 @@
           </td>
         </ng-container>
 
+        <ng-container matColumnDef="engine">
+          <th mat-header-cell *matHeaderCellDef>{{ 'batches.field.engine' | translate }}</th>
+          <td mat-cell *matCellDef="let batch">{{ batch.engine || '-' }}</td>
+        </ng-container>
+
         <ng-container matColumnDef="path">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ 'batches.field.path' | translate }}</th>
           <td mat-cell *matCellDef="let batch" class="path-cell" [title]="batch.path ?? ''">

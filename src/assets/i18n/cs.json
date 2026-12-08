@@ -24,6 +24,13 @@
     "unavailable": "Přihlášení je dočasně nedostupné. Zkuste to znovu.",
     "forbidden": "Nemáte oprávnění k této operaci. Ověřte požadovanou roli u správce nebo použijte jiný účet."
   },
+  "batchDownload": {
+    "action": "Stáhnout soubor",
+    "downloading": "Stahování…",
+    "hint": "Stáhne celý aktuální JSON dávky včetně uložených úprav.",
+    "unsavedHint": "Před stažením souboru uložte nebo zahoďte rozpracované změny.",
+    "error": "Soubor dávky se nepodařilo stáhnout. Zkuste to znovu."
+  },
   "batchFinish": {
     "completed": "Editace dávky je již ukončena.",
     "error": "Dávku se nepodařilo dokončit.",
@@ -112,6 +119,7 @@
     "field": {
       "batchId": "ID dávky",
       "createDate": "Vytvořeno",
+      "engine": "Použitý engine",
       "log": "Log",
       "path": "Cesta",
       "proarcBatchId": "ProArc ID dávky",
@@ -340,6 +348,8 @@
       "viewMode": "Zobrazení formuláře",
       "simpleForm": "Jednoduchý formulář",
       "fullForm": "Úplný formulář",
+      "xmlEditor": "Editor MODS XML",
+      "invalidXml": "Neplatné MODS XML. Opravte syntaxi a ověřte, že kořenový element je mods ve jmenném prostoru http://www.loc.gov/mods/v3. Dokument nesmí obsahovat DOCTYPE. Před uložením nebo návratem do formuláře je nutné XML opravit.",
       "help": "Nápověda k poli",
       "required": "Vyplňte povinné pole.",
       "unsupportedModel": "Pro model {{model}} (hierarchie {{hierarchy}}) není k dispozici formulář ProArcu."

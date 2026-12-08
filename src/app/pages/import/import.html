@@ -18,12 +18,12 @@
     </div>
     <div class="app-fxFlex"></div>
     <div class="app-fxLayout app-row app-center-v app-gap-2">
-      <mat-form-field appearance="outline" class="app-clean-bottom">
+      <mat-form-field appearance="outline" class="app-clean-bottom engine-field">
         <mat-label>{{ 'import.engine' | translate }}</mat-label>
-        <mat-select [(ngModel)]="selectedEngine">
+        <mat-select #engineSelect [formControl]="selectedEngineControl" panelClass="engine-select-panel" [matTooltip]="selectedEngineDescription()" [matTooltipDisabled]="engineSelect.panelOpen" matTooltipClass="engine-help-tooltip" matTooltipPosition="left">
           <mat-option [value]="null">--</mat-option>
-          @for (engine of engines(); track engine) {
-            <mat-option [value]="engine">{{ engine.name }}</mat-option>
+          @for (option of engineOptions(); track option.engine) {
+            <mat-option [value]="option.engine" [matTooltip]="option.description" matTooltipClass="engine-help-tooltip" matTooltipPosition="left" [matTooltipShowDelay]="200">{{ option.engine.name }}</mat-option>
           }
         </mat-select>
       </mat-form-field>

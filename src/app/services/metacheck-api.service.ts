@@ -108,6 +108,7 @@ export interface Batch {
   updateDate?: string | null;
   state?: BatchState | null;
   proarcBatchId?: number | null;
+  engine?: string | null;
   path?: string | null;
   log?: string | null;
 }
@@ -345,6 +346,10 @@ export class MetacheckApiService {
     return this.http.post<{ message: string }>(this.url('/object'), this.formBody({ batchId }), {
       headers: this.formHeaders,
     });
+  }
+
+  downloadBatch(batchId: number): Observable<Blob> {
+    return this.http.get(this.url(`/batch/${batchId}/download`), { responseType: 'blob' });
   }
 
   stopBatch(batchId: number): Observable<Batch> {

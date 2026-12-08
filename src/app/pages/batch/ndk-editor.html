@@ -1,28 +1,29 @@
 <section class="ndk-editor" [attr.aria-label]="'batchDetail.ndk.title' | translate">
   <div class="ndk-profile">
     @if (profile()) { <strong>{{ profileLabel() | translate }}</strong> }
-    @if (profile() && profile() !== 'page') {
-      <mat-button-toggle-group class="form-view-toggle" [value]="simpleForm() ? 'simple' : 'full'"
-        (change)="simpleForm.set($event.value === 'simple')" [attr.aria-label]="'batchDetail.ndk.viewMode' | translate">
-        <mat-button-toggle value="simple">{{ 'batchDetail.ndk.simpleForm' | translate }}</mat-button-toggle>
-        <mat-button-toggle value="full">{{ 'batchDetail.ndk.fullForm' | translate }}</mat-button-toggle>
+    @if (profile()) {
+      <mat-button-toggle-group class="form-view-toggle" [value]="viewMode()" hideSingleSelectionIndicator="true"
+        (change)="viewMode.set($event.value)" [attr.aria-label]="'batchDetail.ndk.viewMode' | translate">
+        <mat-button-toggle value="simple" [disabled]="xmlInvalid()">{{ 'batchDetail.ndk.simpleForm' | translate }}</mat-button-toggle>
+        @if (profile() !== 'page') {
+          <mat-button-toggle value="full" [disabled]="xmlInvalid()">{{ 'batchDetail.ndk.fullForm' | translate }}</mat-button-toggle>
+        }
+        <mat-button-toggle value="xml">XML</mat-button-toggle>
       </mat-button-toggle-group>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>{{ 'batchDetail.ndk.standard' | translate }}</mat-label>
-        <mat-select [formControl]="standardControl">
-          <mat-option value="rda">RDA</mat-option>
-          <mat-option value="aacr">AACR</mat-option>
-        </mat-select>
-      </mat-form-field>
     }
   </div>
   @if (!profile()) {
     <p role="status">{{ 'batchDetail.ndk.unsupportedModel' | translate: { model: model(), hierarchy: hierarchy() ?? '—' } }}</p>
+  } @else if (viewMode() === 'xml') {
+    @if (xmlInvalid()) {
+      <p id="mods-xml-error" role="alert">{{ 'batchDetail.ndk.invalidXml' | translate }}</p>
+    }
+    <app-xml-editor [value]="xmlValue()" [editable]="editable()" [invalid]="xmlInvalid()" (changed)="editXml($event)" />
   } @else if (error()) {
     <p role="alert">{{ error() }}</p>
   } @else {
     @for (definition of definitions(); track definition.id) {
-      <app-ndk-field [definition]="definition" [document]="session()" [simplified]="profile() !== 'page' && simpleForm()" [editable]="editable()" [evidence]="evidence()" (sourceSelected)="sourceSelected.emit($event)" (operation)="apply($event)" />
+      <app-ndk-field [definition]="definition" [document]="session()" [simplified]="profile() !== 'page' && viewMode() === 'simple'" [editable]="editable()" [evidence]="evidence()" (sourceSelected)="sourceSelected.emit($event)" (operation)="apply($event)" />
     }
   }
 </section>

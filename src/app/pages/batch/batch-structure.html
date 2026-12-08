@@ -25,6 +25,7 @@
     <ol>
       @for (row of rows(); track row.element.id) {
         <li [style.padding-inline-start.rem]="row.depth * 1.25" [attr.data-node-id]="row.element.id"
+          [class.representative-page-row]="isRepresentativePage(row.element.id)"
           [class.drop-target]="dropTarget() === row.element.id && dropPosition() === 'inside'"
           [class.drop-before]="dropTarget() === row.element.id && dropPosition() === 'before'"
           [class.drop-after]="dropTarget() === row.element.id && dropPosition() === 'after'"
