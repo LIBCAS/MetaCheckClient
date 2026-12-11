@@ -308,6 +308,13 @@
     },
     "title": "Dávka {{ id }}",
     "totalCount": "{{ count }} celkem",
+    "objectPages": {
+      "action": "Strany kapitoly / článku",
+      "selectObject": "Vyberte jednu kapitolu nebo článek.",
+      "count": "Počet stran: {{ count }}",
+      "empty": "K tomuto objektu nepatří žádné strany.",
+      "error": "Strany objektu se nepodařilo načíst."
+    },
     "view": {
       "images": "Obrázky",
       "list": "Seznam"

@@ -1,22 +1,23 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { firstValueFrom, of, Subject } from 'rxjs';
+import { EMPTY, firstValueFrom, of, Subject } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { Batch } from './batch';
 import { AppStateService } from '../../services/app-state.service';
-import { MetadataResponse, MetacheckApiService, UpdateObjectMetadataForm } from '../../services/metacheck-api.service';
+import { MetadataResponse, MetacheckApiService, ObjectInfo, UpdateObjectMetadataForm } from '../../services/metacheck-api.service';
 
 const XML = '<mods xmlns="http://www.loc.gov/mods/v3"><titleInfo ID="T"><title>Original</title></titleInfo></mods>';
 
 describe('pending edit panels', () => {
-  function setup(model = 'volume', hierarchy?: string) {
+  function setup(model = 'volume', hierarchy?: string, pages: readonly ObjectInfo[] = []) {
     const pending = new Subject<MetadataResponse>();
     const finishResponses: Subject<{ message: string }>[] = [];
     const downloads: { batchId: number; response: Subject<Blob> }[] = [];
     let reads = 0;
     let writes = 0;
     const savedMetadata: UpdateObjectMetadataForm[] = [];
+    const pagesRequested: string[] = [];
     TestBed.configureTestingModule({
       imports: [Batch], providers: [
         provideRouter([]), provideTranslateService({ lang: 'en', fallbackLang: 'en' }),
@@ -33,13 +34,19 @@ describe('pending edit panels', () => {
             downloads.push({ batchId, response });
             return response;
           },
-          listObjects: () => of([{ uuid: 'root', model }]),
+          listObjects: () => of([{ uuid: 'root', model }, ...pages]),
+          getObjectPages: (_batchId: number, pid: string) => { pagesRequested.push(pid); return of(pages); },
+          getObjectImage: () => EMPTY,
+          getObjectImageUrl: () => '',
           getBatchStructure: () => of({ revision: 'r1', elements: [
             { id: 'root', type: model, hierarchy, parent_id: null, allowedChildren: ['chapter'], canDelete: false },
             { id: 'c1', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
             { id: 'c2', type: 'chapter', parent_id: 'root', allowedChildren: [], canDelete: true },
           ] }),
-          getObjectMetadata: () => { reads++; return of({ uuid: 'root', model, mods: XML }); },
+          getObjectMetadata: (_batchId: number, pid: string) => {
+            reads++;
+            return of({ uuid: pid, model: pages.find(page => page.uuid === pid)?.model ?? model, mods: XML });
+          },
           updateObjectMetadata: (form: UpdateObjectMetadataForm) => { writes++; savedMetadata.push(form); return pending; },
         } },
       ],
@@ -48,13 +55,70 @@ describe('pending edit panels', () => {
     const fixture = TestBed.createComponent(Batch);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    return { fixture, element, pending, finishResponses, downloads, savedMetadata, counts: () => ({ reads, writes }) };
+    return { fixture, element, pending, finishResponses, downloads, savedMetadata, pagesRequested, counts: () => ({ reads, writes }) };
   }
   function editTitle(element: HTMLElement, value: string) {
     const input = element.querySelector<HTMLInputElement>('[data-definition="titleInfo/title"] input')!;
     input.value = value;
     input.dispatchEvent(new Event('input'));
   }
+
+  for (const model of ['chapter', 'article']) {
+    it(`offers page previews for a selected ${model} and preserves its metadata`, async () => {
+      const { fixture, element } = setup(model);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const toggle = element.querySelector<HTMLButtonElement>('mat-button-toggle[value=pages] button')!;
+      expect(toggle.disabled).toBe(false);
+      toggle.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(element.querySelector('app-object-pages')).not.toBeNull();
+      expect(element.querySelector('app-ndk-editor')).not.toBeNull();
+      expect(fixture.componentInstance['metadata']()?.model).toBe(model);
+    });
+  }
+
+  it('disables page previews for other models', () => {
+    const { element } = setup('volume');
+    expect(element.querySelector<HTMLButtonElement>('mat-button-toggle[value=pages] button')!.disabled).toBe(true);
+  });
+
+  it('opens a filtered thumbnail and keeps the chapter filter while selecting pages', async () => {
+    const pages: ObjectInfo[] = [
+      { uuid: 'page-1', model: 'page', percentage: 85, elementsInfoResponse: [{ field: 'pageNumber', value: 'II' }] },
+      { uuid: 'page-2', model: 'page' },
+    ];
+    const { fixture, element, pagesRequested } = setup('chapter', undefined, pages);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('mat-button-toggle[value=pages] button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const tiles = element.querySelectorAll<HTMLButtonElement>('app-object-pages .app-img-tile');
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0].querySelector('app-confidence-indicator')).not.toBeNull();
+    expect(tiles[0].querySelector('.app-img-page-info')?.textContent).toContain('II');
+    tiles[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance['metadata']()?.uuid).toBe('page-1');
+    expect(fixture.componentInstance['imageObject']()?.uuid).toBe('page-1');
+    expect(tiles[0].getAttribute('aria-pressed')).toBe('true');
+    expect(element.querySelector('app-object-pages h3')?.textContent).toBe('Original');
+    tiles[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance['selectedObject']()?.uuid).toBe('page-2');
+    expect(element.querySelectorAll('app-object-pages .app-img-tile')).toHaveLength(2);
+    expect(pagesRequested).toEqual(['root']);
+    element.querySelector<HTMLButtonElement>('mat-button-toggle[value=images] button')!.click();
+    fixture.detectChanges();
+    expect(element.querySelector('app-object-pages')).toBeNull();
+    expect(element.querySelectorAll('.app-img-tile')).toHaveLength(3);
+  });
 
   it('prevents duplicate downloads, reports failures and allows retrying after completion', async () => {
     const { fixture, element, downloads } = setup();

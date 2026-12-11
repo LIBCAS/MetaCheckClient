@@ -1,3 +1,31 @@
+<ng-template #objectThumbnails let-thumbnails>
+  <div class="app-img-grid">
+    @for (img of thumbnails; track img.uuid) {
+      <button type="button" class="app-img-tile" [matTooltip]="thumbnailHint(img)" matTooltipClass="thumbnail-tooltip"
+          [class.app-tile-selected]="isSelectedObject(img)" [attr.aria-pressed]="isSelectedObject(img)" (click)="selectObject(img, $event, thumbnails)" [attr.aria-label]="('batchDetail.a11y.selectObject' | translate: { uuid: img.uuid }) + ', ' + thumbnailHint(img)">
+          <app-confidence-indicator class="app-thumbnail-confidence" [level]="confidenceRowClass(img.percentage, img.provenanceCounts)" [decorative]="true" />
+          @if (isPageObject(img)) {
+            <img class="app-img-thumb" [appProtectedImage]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" loading="lazy"/>
+            <dl class="app-img-page-info" [class.representative-page-info]="isRepresentativePage(img)" [attr.aria-label]="'batchDetail.a11y.pageMetadata' | translate: { uuid: img.uuid }">
+              <div>
+                <dd>{{ thumbnailPageTypeLabel((objectElementValueKey(img, 'pageType') | translate), img) }}</dd>
+                <dd>{{ 'batchDetail.short.pageNumber' | translate }}: {{ displayObjectValue(objectElementValue(img, 'pageNumber')) }}</dd>
+              </div>
+              <div>
+                <dd>{{ objectElementValueKey(img, 'side') | translate }}</dd>
+                <dd>{{ 'batchDetail.short.pageIndex' | translate }}: {{ displayObjectValue(objectElementValue(img, 'pageIndex')) }}</dd>
+              </div>
+            </dl>
+          } @else {
+            <span class="app-img-unavailable app-fxLayout app-column app-center-v app-center-h app-gap-1">
+              <strong>{{ objectModelKey(img.model, img.uuid) | translate }}</strong>
+              <span>{{ thumbnailLabel(img) }}</span>
+            </span>
+          }
+      </button>
+    }
+  </div>
+</ng-template>
 <div class="app-fxLayout app-column app-fill">
   <section class="app-breadcrumbsbar app-container-fluid batch-header">
     <div class="app-fxLayout app-row app-center-v app-gap-2 batch-header-row">
@@ -82,6 +110,10 @@
                   <mat-button-toggle value="structure" [attr.aria-label]="'batchStructure.title' | translate" [title]="'batchStructure.title' | translate">
                     <mat-icon>account_tree</mat-icon>
                   </mat-button-toggle>
+                  <mat-button-toggle value="pages" [disabled]="!canViewObjectPages() && !objectPagesParent()"
+                    [attr.aria-label]="'batchDetail.objectPages.action' | translate" [title]="'batchDetail.objectPages.action' | translate">
+                    <mat-icon>collections_bookmark</mat-icon>
+                  </mat-button-toggle>
                 </mat-button-toggle-group>
                 @if (viewType === 'structure') {
                   <button mat-icon-button type="button" class="refresh-structure"
@@ -105,6 +137,13 @@
                 <mat-progress-bar mode="indeterminate" [attr.aria-label]="'batchDetail.a11y.loadingObjects' | translate" />
               }
               @switch (viewType) {
+                @case ('pages') {
+                  @if (objectPagesParent(); as parent) {
+                    <app-object-pages [batchId]="batchId()!" [object]="objectPagesObject()!" [label]="parent.label" [thumbnails]="objectThumbnails" />
+                  } @else {
+                    <p role="status">{{ 'batchDetail.objectPages.selectObject' | translate }}</p>
+                  }
+                }
                 @case ('structure') {
                   <app-batch-structure [batchId]="batchId()!" [objects]="objects()"
                     [selectedIds]="selectedObjectIds()" [revision]="structureRevision()"
@@ -194,32 +233,7 @@
                 }
                 @case ('images') {
                   <div class="app-maxh-100 app-oa-y">
-                    <div class="app-img-grid">
-                      @for (img of objects(); track img.uuid) {
-                        <button type="button" class="app-img-tile" [matTooltip]="thumbnailHint(img)" matTooltipClass="thumbnail-tooltip"
-                            [class.app-tile-selected]="isSelectedObject(img)" [attr.aria-pressed]="isSelectedObject(img)" (click)="selectObject(img, $event)" [attr.aria-label]="('batchDetail.a11y.selectObject' | translate: { uuid: img.uuid }) + ', ' + thumbnailHint(img)">
-                            <app-confidence-indicator class="app-thumbnail-confidence" [level]="confidenceRowClass(img.percentage, img.provenanceCounts)" [decorative]="true" />
-                            @if (isPageObject(img)) {
-                              <img class="app-img-thumb" [appProtectedImage]="getThumbUrl(img.uuid)" [alt]="'batchDetail.a11y.objectThumbnail' | translate: { uuid: img.uuid }" loading="lazy"/>
-                              <dl class="app-img-page-info" [class.representative-page-info]="isRepresentativePage(img)" [attr.aria-label]="'batchDetail.a11y.pageMetadata' | translate: { uuid: img.uuid }">
-                                <div>
-                                  <dd>{{ thumbnailPageTypeLabel((objectElementValueKey(img, 'pageType') | translate), img) }}</dd>
-                                  <dd>{{ 'batchDetail.short.pageNumber' | translate }}: {{ displayObjectValue(objectElementValue(img, 'pageNumber')) }}</dd>
-                                </div>
-                                <div>
-                                  <dd>{{ objectElementValueKey(img, 'side') | translate }}</dd>
-                                  <dd>{{ 'batchDetail.short.pageIndex' | translate }}: {{ displayObjectValue(objectElementValue(img, 'pageIndex')) }}</dd>
-                                </div>
-                              </dl>
-                            } @else {
-                              <span class="app-img-unavailable app-fxLayout app-column app-center-v app-center-h app-gap-1">
-                                <strong>{{ objectModelKey(img.model, img.uuid) | translate }}</strong>
-                                <span>{{ thumbnailLabel(img) }}</span>
-                              </span>
-                            }
-                        </button>
-                      }
-                    </div>
+                    <ng-container [ngTemplateOutlet]="objectThumbnails" [ngTemplateOutletContext]="{ $implicit: objects() }" />
                   </div>
                 }
               }

@@ -328,6 +328,12 @@ export class MetacheckApiService {
     });
   }
 
+  getObjectPages(batchId: number, pid: string): Observable<ObjectInfo[]> {
+    return this.http.get<ObjectInfo[]>(this.url('/object/pages'), {
+      params: this.queryParams({ batchId, pid }),
+    });
+  }
+
   updateObjectMetadata(form: UpdateObjectMetadataForm): Observable<MetadataResponse> {
     const metadata = typeof form.metadata === 'string' ? form.metadata : JSON.stringify(form.metadata);
 

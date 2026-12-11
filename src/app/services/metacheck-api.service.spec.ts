@@ -62,6 +62,16 @@ describe('MetacheckApiService', () => {
     request.flush(structure);
   });
 
+  it('loads only pages belonging to the requested object', () => {
+    const pages = [{ uuid: 'page-1', model: 'page' }];
+    service.getObjectPages(42, 'uuid:chapter-1').subscribe(value => expect(value).toEqual(pages));
+    const request = http.expectOne(req => req.url === '/api/rest/v1/object/pages');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('batchId')).toBe('42');
+    expect(request.request.params.get('pid')).toBe('uuid:chapter-1');
+    request.flush(pages);
+  });
+
   it('should request application info from the API base path', () => {
     service.getApplicationInfo().subscribe();
 

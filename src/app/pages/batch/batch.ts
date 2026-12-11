@@ -53,6 +53,7 @@ import {
 import { confidenceRowClass } from './confidence';
 import { ModsMetadataRow, readModsMetadata, writeModsMetadata } from './mods-metadata';
 import { SourceImage } from './source-image';
+import { ObjectPages } from './object-pages';
 import { ProtectedImage } from '../../components/protected-image.directive';
 import { BatchStructureView } from './batch-structure';
 import { BulkPageEdit } from './bulk-page-edit';
@@ -62,7 +63,7 @@ import { NDK_DEFINITIONS } from './ndk-definitions.generated';
 import { ndkObjectContext, resolveNdkModel } from './ndk-profile';
 import { proarcObjectLabel, proarcPageLabel } from './proarc-object-label';
 
-type ObjectViewType = 'list' | 'images' | 'structure';
+type ObjectViewType = 'list' | 'images' | 'structure' | 'pages';
 
 @Component({
   selector: 'app-batch',
@@ -86,6 +87,7 @@ type ObjectViewType = 'list' | 'images' | 'structure';
     BulkObjectEdit,
     BatchStructureView,
     SourceImage,
+    ObjectPages,
     NgTemplateOutlet,
     ProtectedImage,
     NdkEditor,
@@ -146,6 +148,11 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly batchId = signal<number | null>(null);
   protected readonly objects = signal<readonly ObjectInfo[]>([]);
   protected readonly selectedObject = signal<ObjectInfo | null>(null);
+  protected readonly objectPagesParent = signal<{ object: ObjectInfo; label: string } | null>(null);
+  protected readonly objectPagesObject = computed(() => {
+    const parent = this.objectPagesParent();
+    return parent ? this.objects().find(object => object.uuid.replace(/^uuid:/, '') === parent.object.uuid.replace(/^uuid:/, '')) ?? parent.object : null;
+  });
   protected readonly selectedObjectIds = signal<ReadonlySet<string>>(new Set());
   private readonly treeSelection = signal<readonly ObjectInfo[] | null>(null);
   protected readonly selectedObjects = computed(() => this.treeSelection()
@@ -153,6 +160,13 @@ export class Batch implements OnInit, OnDestroy {
   protected readonly selectedPages = computed(() =>
     this.selectedObjects().filter(object => this.isPageObject(object)),
   );
+  protected readonly canViewObjectPages = computed(() => {
+    const object = this.selectedObject();
+    if (!object || this.selectedObjectIds().size !== 1) return false;
+    const context = ndkObjectContext(object.uuid, object.model, this.structureElements());
+    const model = resolveNdkModel(context.model, context.hierarchy);
+    return model === 'ndkchapter' || model === 'ndkarticle';
+  });
   protected readonly isBulkPageSelection = computed(() => this.selectedObjects().length > 1
     && this.selectedPages().length === this.selectedObjects().length);
   protected readonly isBulkObjectSelection = computed(() => {
@@ -299,7 +313,17 @@ export class Batch implements OnInit, OnDestroy {
 
   setViewType(type: ObjectViewType): void {
     if (this.pendingChanges() || this.anySaving()) return;
-    if (type !== 'structure') this.treeSelection.set(null);
+    if (type === 'pages') {
+      if (!this.objectPagesParent()) {
+        const object = this.selectedObject();
+        if (!object || !this.canViewObjectPages()) return;
+        this.objectPagesParent.set({ object, label: this.selectedObjectLabel() });
+      }
+    } else {
+      this.objectPagesParent.set(null);
+    }
+    if (type !== 'structure' && type !== 'pages') this.treeSelection.set(null);
+    this.selectionAnchorIndex = -1;
     this.viewType = type;
   }
 
@@ -416,7 +440,7 @@ export class Batch implements OnInit, OnDestroy {
     }
   }
 
-  protected selectObject(object: ObjectInfo, event?: Event): void {
+  protected selectObject(object: ObjectInfo, event?: Event, visibleObjects?: readonly ObjectInfo[]): void {
     if (this.objectsPanelLocked() || this.structurePending()) return;
     this.treeSelection.set(null);
     const batchId = this.batchId();
@@ -425,7 +449,7 @@ export class Batch implements OnInit, OnDestroy {
       return;
     }
 
-    const objects = this.objects();
+    const objects = visibleObjects ?? this.objects();
     const index = objects.findIndex((item) => item.uuid === object.uuid);
     let selection = new Set(this.selectedObjectIds());
 

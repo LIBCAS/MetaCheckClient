@@ -308,6 +308,13 @@
     },
     "title": "Batch {{ id }}",
     "totalCount": "{{ count }} total",
+    "objectPages": {
+      "action": "Chapter / article pages",
+      "selectObject": "Select one chapter or article.",
+      "count": "Pages: {{ count }}",
+      "empty": "No pages belong to this object.",
+      "error": "Could not load the object's pages."
+    },
     "view": {
       "images": "Images",
       "list": "List"
